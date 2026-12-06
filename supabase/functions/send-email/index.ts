@@ -150,7 +150,7 @@ serve(async (req) => {
         <body>
           <div class="header">
             <div class="logo">LIDA - PUC-SP</div>
-            <p style="margin: 0; opacity: 0.9;">Laboratório de IA e direito aplicado</p>
+            <p style="margin: 0; opacity: 0.9;">Laboratório de Inteligência Artificial Aplicada no Direito</p>
           </div>
           <div class="content">
             <div class="message">${escapeHtml(mensagem).replace(/\n/g, '<br>')}</div>
