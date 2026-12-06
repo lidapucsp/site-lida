@@ -95,7 +95,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helv
 <div class="container">
 <div class="header">
 <div class="logo">LIDA</div>
-<div class="subtitle">Laboratório de Inteligência e Direito Aplicado</div>
+<div class="subtitle">Laboratório de Inteligência Artificial Aplicada no Direito</div>
 </div>
 <div class="content">
 <div class="greeting">Olá <strong>${escapeHtml(destinatario_nome)}</strong>,</div>
@@ -104,7 +104,7 @@ ${mensagem_original ? `<div class="original-message"><div class="original-label"
 </div>
 <div class="footer">
 <div class="footer-logo">LIDA - PUC-SP</div>
-<div>Laboratório de Inteligência e Direito Aplicado</div>
+<div>Laboratório de Inteligência Artificial Aplicada no Direito</div>
 <div>Pontifícia Universidade Católica de São Paulo</div>
 <div style="margin-top: 10px;"><a href="https://instagram.com/lidapucsp" style="color: #d4af37; text-decoration: none;">@lidapucsp</a> • <a href="mailto:lidapucsp@gmail.com" style="color: #d4af37; text-decoration: none;">lidapucsp@gmail.com</a></div>
 </div>

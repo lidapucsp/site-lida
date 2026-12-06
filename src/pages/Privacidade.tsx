@@ -11,7 +11,7 @@ const Privacidade = () => (
         </div>
 
         <h2 className="text-xl font-display font-bold mt-10 mb-3 text-navy">1. Introdução</h2>
-        <p className="text-muted-foreground mb-4">O LIDA — Laboratório de Inteligência e Direito Aplicado (PUC-SP) respeita a sua privacidade. Esta política explica como coletamos, usamos e protegemos seus dados pessoais ao utilizar nosso site.</p>
+        <p className="text-muted-foreground mb-4">O LIDA — Laboratório de Inteligência Artificial Aplicada no Direito (PUC-SP) respeita a sua privacidade. Esta política explica como coletamos, usamos e protegemos seus dados pessoais ao utilizar nosso site.</p>
 
         <h2 className="text-xl font-display font-bold mt-10 mb-3 text-navy">2. Dados que coletamos</h2>
         <p className="text-muted-foreground mb-2">Podemos coletar os seguintes dados:</p>
