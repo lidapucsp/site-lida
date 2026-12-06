@@ -1,4 +1,4 @@
--- SEG-02: correções de RLS. PARCIAL: por enquanto só os dois itens urgentes.
+-- SEG-02: os dois itens urgentes (aplicados à mão em 05/12 via seg-urgente.sql).
 -- Idempotente: pode rodar mesmo que o seg-urgente.sql já tenha sido aplicado.
 -- Reversão: supabase/reversao/20261205000000_seg02_corrige_rls.sql
 begin;

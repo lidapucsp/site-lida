@@ -1,3 +1,14 @@
+# Regras de acesso (RLS)
+
+Todas as tabelas de `public` têm RLS ligado. Quem lê e escreve cada uma: `supabase/auditoria/seg-02-matriz.md`.
+
+- Admin = `profiles.is_admin`, verificado pela função `public.is_admin(uuid)` (`security definer`).
+- `on_auth_user_created` (em `auth.users`) cria o perfil via `handle_new_user()`, sem privilégio de admin.
+- Gatilhos `guarda_*` (migration `20261205000001`) travam colunas sensíveis em `profiles`, `comunicados_ecossistema`, `tarefas_ecossistema`, `forum_posts` e `forum_comentarios` para quem não é admin.
+- `anon` só tem leitura (limitada pelo RLS) e `insert` em `contatos`. Tabela nova que o visitante precise escrever exige `grant` explícito.
+- Tabela nova: ligar o RLS e criar as políticas na própria migration.
+- `eventos` também tem as colunas `data_fim` (`date`) e `horario_fim` (`time`), ambas opcionais.
+
 ## Table `areas_interesse`
 
 ### Columns
