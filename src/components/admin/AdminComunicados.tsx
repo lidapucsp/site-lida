@@ -69,27 +69,26 @@ export function AdminComunicados() {
 
     setSending(true)
     try {
-      // Obter sessão para validar que está autenticado
+      // A função identifica o admin pelo token da sessão
       const { data: { session }, error: sessionError } = await supabase.auth.getSession()
       
       if (sessionError || !session) {
         throw new Error('Sessão expirada. Faça login novamente.')
       }
 
-      // Chamar Edge Function usando ANON_KEY como token (HS256 funciona)
+      // Chamar Edge Function com o token do usuário logado
       const response = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-email`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+            'Authorization': `Bearer ${session.access_token}`,
             'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY
           },
           body: JSON.stringify({
             assunto: formData.assunto,
-            mensagem: formData.mensagem,
-            user_id: session.user.id
+            mensagem: formData.mensagem
           })
         }
       )
