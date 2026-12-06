@@ -18,7 +18,7 @@ type Eixo = Database['public']['Tables']['eixos']['Row']
 type EixoInsert = Database['public']['Tables']['eixos']['Insert']
 
 export function AdminEixos() {
-  const { eixos, loading, error, refetch } = useEixos()
+  const { eixos, loading, error, refetch } = useEixos({ includeInactive: true })
   const { toast } = useToast()
   const [open, setOpen] = useState(false)
   const [editingEixo, setEditingEixo] = useState<Eixo | null>(null)

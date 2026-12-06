@@ -11,7 +11,7 @@ A tabela mostra o estado **depois** das duas migrations; o "antes" está na list
 | materiais | M (ativos); A | A | A | A |
 | aulas | M (ativas); A | A | A | A |
 | eixos, eventos, publicacoes, membros, calendario | V, M, A (só ativos) | A | A | A |
-| processos_seletivos e as 7 `processo_seletivo_*` | V, M, A (**tudo, até oculto**) | A | A | A |
+| processos_seletivos e as 7 `processo_seletivo_*` | V, M, A (só com "Exibir no site"; A vê tudo, SEG-03) | A | A | A |
 | comunicados (e-mails) | A | A | A | A |
 | tarefas (diretoria) | M, A (todas) | A | A | A |
 | forum_posts, forum_comentarios | M (ativos); A | M (próprio) | próprio (sem destaque/contadores); A | próprio; A |
@@ -48,14 +48,14 @@ Storage: não há buckets. Tempo real: só `realtime.messages` está publicado (
 
 ## Pendente de decisão (não alterado)
 
-1. Processo seletivo oculto ou inativo (e seus aprovados) pode ser lido por qualquer pessoa via API.
+1. ~~Processo seletivo oculto pode ser lido por qualquer pessoa.~~ Resolvido na SEG-03 (`20261206000000`).
 2. Todo membro lê as tarefas da diretoria (`tarefas`).
 3. Responsável por tarefa do ecossistema pode marcá-la como concluída ou cancelada, sem revisão.
 
 ## Fora do escopo (problemas que já existiam)
 
 - Contadores do fórum não sobem quando quem curte ou comenta não é o autor do post (função sem `security definer`).
-- Admin não tem regra para ver itens inativos de eixos, eventos, publicacoes, membros e calendario; desativar um item pode dar erro.
+- ~~Admin não consegue desativar eixos, eventos, publicacoes, membros e calendario.~~ Resolvido na SEG-03.
 - `autor_nome` e `autor_avatar` (fórum e chat) vêm do navegador e podem ser falsificados.
 - Formulário de contato não tem limite de tamanho nem proteção contra spam.
 

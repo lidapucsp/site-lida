@@ -5,6 +5,7 @@ Todas as tabelas de `public` têm RLS ligado. Quem lê e escreve cada uma: `supa
 - Admin = `profiles.is_admin`, verificado pela função `public.is_admin(uuid)` (`security definer`).
 - `on_auth_user_created` (em `auth.users`) cria o perfil via `handle_new_user()`, sem privilégio de admin.
 - Gatilhos `guarda_*` (migration `20261205000001`) travam colunas sensíveis em `profiles`, `comunicados_ecossistema`, `tarefas_ecossistema`, `forum_posts` e `forum_comentarios` para quem não é admin.
+- Processo seletivo e tabelas filhas só são públicos com `exibir_site = true`; admin vê tudo, inclusive itens inativos de eixos, eventos, publicações, membros e calendário (migration `20261206000000`).
 - `anon` só tem leitura (limitada pelo RLS) e `insert` em `contatos`. Tabela nova que o visitante precise escrever exige `grant` explícito.
 - Tabela nova: ligar o RLS e criar as políticas na própria migration.
 - `eventos` também tem as colunas `data_fim` (`date`) e `horario_fim` (`time`), ambas opcionais.
