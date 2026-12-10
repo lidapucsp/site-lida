@@ -10,6 +10,7 @@ Todas as tabelas de `public` têm RLS ligado. Quem lê e escreve cada uma: `supa
 - Tabela nova: ligar o RLS e criar as políticas na própria migration.
 - `eventos` também tem as colunas `data_fim` (`date`) e `horario_fim` (`time`), ambas opcionais.
 - `eventos.participacao_lida` (`text`, opcional): `participante`, `parceiro` ou vazio (evento geral). Migration `20261210000000`.
+- `calendario.categoria` (`text`, opcional): `aula`, `oficina`, `evento` ou vazio (definida pelo `tipo`). Migration `20261210000001`.
 
 ## Table `areas_interesse`
 
@@ -60,6 +61,7 @@ Eventos do calendário LIDA
 | `data` | `date` |  |
 | `tipo` | `text` |  |
 | `descricao` | `text` |  Nullable |
+| `categoria` | `text` |  Nullable |
 | `ativo` | `bool` |  Nullable |
 | `created_at` | `timestamptz` |  Nullable |
 | `updated_at` | `timestamptz` |  Nullable |

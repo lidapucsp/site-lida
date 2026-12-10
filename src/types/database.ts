@@ -167,6 +167,8 @@ export interface Database {
           data: string
           tipo: 'Reunião' | 'Estudo' | 'Prazo' | 'Evento' | 'Seletivo'
           descricao: string | null
+          /** Ausente enquanto a migration 20261210000001 não for aplicada */
+          categoria?: 'aula' | 'oficina' | 'evento' | null
           ativo: boolean
           created_at: string
           updated_at: string
@@ -177,6 +179,7 @@ export interface Database {
           data: string
           tipo: 'Reunião' | 'Estudo' | 'Prazo' | 'Evento' | 'Seletivo'
           descricao?: string | null
+          categoria?: 'aula' | 'oficina' | 'evento' | null
           ativo?: boolean
           created_at?: string
           updated_at?: string
@@ -187,6 +190,7 @@ export interface Database {
           data?: string
           tipo?: 'Reunião' | 'Estudo' | 'Prazo' | 'Evento' | 'Seletivo'
           descricao?: string | null
+          categoria?: 'aula' | 'oficina' | 'evento' | null
           ativo?: boolean
           created_at?: string
           updated_at?: string
