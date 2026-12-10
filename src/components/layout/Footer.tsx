@@ -26,7 +26,7 @@ const Footer = () => (
           <ul className="space-y-2 text-sm text-primary-foreground/70">
             {[
               ["Início", "/"], ["Sobre", "/sobre"], ["Eixos", "/eixos"],
-              ["Publicações", "/publicacoes"], ["Eventos", "/eventos"],
+              ["Publicações", "/publicacoes"], ["Eventos e atividades", "/eventos"],
               ["Conceitos", "/conceitos"],
             ].map(([l, p]) => (
               <li key={p}><Link to={p} className="hover:text-gold transition-colors">{l}</Link></li>
