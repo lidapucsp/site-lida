@@ -20,7 +20,7 @@ const Navbar = () => {
   const location = useLocation();
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-[60] bg-navy-deep/80 backdrop-blur-xl border-b border-gold/15 shadow-xl">
+    <header className={`fixed top-0 left-0 right-0 ${open ? "z-[60] xl:z-50" : "z-50"} bg-navy-deep/80 backdrop-blur-xl border-b border-gold/15 shadow-xl`}>
       <div className="container mx-auto flex items-center justify-between h-20 px-4">
         <Link to="/" className="flex items-center group">
           <img 
