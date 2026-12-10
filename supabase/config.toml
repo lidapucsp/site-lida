@@ -1,0 +1,14 @@
+# Identificador local do projeto (no deploy, o destino vem de --project-ref ou do link)
+project_id = "site-lida"
+
+# "Verify JWT" desligado: cada função valida o token e exige admin no próprio
+# código (supabase/functions/_shared/auth.ts). Não remova essa checagem sem
+# religar a verificação aqui. Vale a partir do próximo deploy.
+[functions.send-email]
+verify_jwt = false
+
+[functions.responder-contato]
+verify_jwt = false
+
+[functions.manage-users]
+verify_jwt = false

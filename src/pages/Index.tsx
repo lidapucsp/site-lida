@@ -73,14 +73,13 @@ const Index = () => {
 
       <div className="container mx-auto px-4 py-16 md:py-24 relative z-10 grid lg:grid-cols-[1.25fr_1fr] gap-12 items-center">
         <div>
-          <span className="eyebrow mb-8 animate-fade-in-up">Inteligência e Direito Aplicado · PUC-SP</span>
-          <h1 className="text-4xl md:text-6xl lg:text-7xl font-display font-extrabold leading-[1.08] mb-8 animate-fade-in-up animate-delay-100">
-            <span className="text-hero-gradient block">Inteligência Artificial e Direito,</span>
-            <span className="text-gold-gradient block mt-2">na prática com pensamento crítico.</span>
+          <h1 className="text-4xl md:text-5xl lg:text-6xl font-display font-extrabold leading-[1.08] mb-8 animate-fade-in-up">
+            <span className="text-hero-gradient block">Laboratório de Inteligência Artificial</span>
+            <span className="text-gold-gradient block mt-2">Aplicada no Direito</span>
           </h1>
 
           <p className="text-primary-foreground/75 text-lg md:text-xl leading-relaxed mb-10 max-w-2xl animate-fade-in-up animate-delay-200">
-            O LIDA é um núcleo acadêmico dedicado a compreender, analisar e aplicar os impactos da IA no cenário jurídico contemporâneo. Construímos pensamento crítico sobre regulação, proteção de dados e os desafios éticos da transformação digital.
+            O LIDA é um grupo de estudos acadêmicos que prepara os futuros operadores do Direito para compreender, analisar e aplicar a Inteligência Artificial no cenário jurídico. Construímos pensamento crítico sobre regulação, proteção de dados, ética e responsabilidade na transformação digital.
           </p>
 
           <div className="flex flex-wrap gap-4 animate-fade-in-up animate-delay-300">
@@ -89,9 +88,6 @@ const Index = () => {
                 Participar do LIDA
                 <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
               </a>
-            </Button>
-            <Button variant="hero-outline" size="lg" asChild>
-              <a href="https://drive.google.com/file/d/1MN7WpRxoYP6SZC_1zZpwbMWrMilSgHqR/view?usp=sharing" target="_blank" rel="noopener noreferrer">Ver Edital</a>
             </Button>
             <Button variant="hero-outline" size="lg" asChild>
               <Link to="/publicacoes">Publicações</Link>
@@ -119,7 +115,7 @@ const Index = () => {
           <span className="eyebrow eyebrow-light mb-6">Quem somos</span>
           <h2 className="section-title section-title-bar text-navy mb-8">O que é o LIDA?</h2>
           <p className="text-muted-foreground leading-relaxed text-lg">
-            O Laboratório de Inteligência e Direito Aplicado (LIDA) nasce da inquietação diante de uma pergunta central:
+            O Laboratório de Inteligência Artificial Aplicada no Direito (LIDA) nasce da inquietação diante de uma pergunta central:
             <strong className="text-foreground font-semibold"> o Direito está preparado para a era da Inteligência Artificial?</strong> Através de pesquisa, grupos de estudo, projetos práticos e produção intelectual, buscamos respostas — e novas perguntas.
           </p>
         </Reveal>

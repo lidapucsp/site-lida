@@ -4,7 +4,7 @@ import type { Database } from '@/types/database';
 
 type Eixo = Database['public']['Tables']['eixos']['Row'];
 
-export function useEixos() {
+export function useEixos({ includeInactive = false }: { includeInactive?: boolean } = {}) {
   const [eixos, setEixos] = useState<Eixo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
@@ -12,11 +12,14 @@ export function useEixos() {
   const fetchEixos = useCallback(async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
+      let query = supabase
         .from('eixos')
         .select('*')
-        .eq('ativo', true)
         .order('ordem', { ascending: true });
+
+      if (!includeInactive) query = query.eq('ativo', true);
+
+      const { data, error } = await query;
 
       if (error) throw error;
       setEixos(data || []);
@@ -26,7 +29,7 @@ export function useEixos() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [includeInactive]);
 
   useEffect(() => {
     fetchEixos();

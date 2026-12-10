@@ -17,7 +17,7 @@ const Footer = () => (
             <span className="font-display text-lg font-bold">LIDA</span>
           </div>
           <p className="text-sm text-primary-foreground/70 leading-relaxed">
-            Laboratório de Inteligência e Direito Aplicado — PUC-SP. Conteúdo educacional e institucional.
+            Laboratório de Inteligência Artificial Aplicada no Direito — PUC-SP. Conteúdo educacional e institucional.
           </p>
         </div>
 
@@ -26,7 +26,7 @@ const Footer = () => (
           <ul className="space-y-2 text-sm text-primary-foreground/70">
             {[
               ["Início", "/"], ["Sobre", "/sobre"], ["Eixos", "/eixos"],
-              ["Publicações", "/publicacoes"], ["Eventos", "/eventos"],
+              ["Publicações", "/publicacoes"], ["Eventos e atividades", "/eventos"],
               ["Conceitos", "/conceitos"],
             ].map(([l, p]) => (
               <li key={p}><Link to={p} className="hover:text-gold transition-colors">{l}</Link></li>
@@ -39,7 +39,6 @@ const Footer = () => (
           <ul className="space-y-2 text-sm text-primary-foreground/70">
             <li><Link to="/processo-seletivo" className="hover:text-gold transition-colors">Processo Seletivo</Link></li>
             <li><a href="https://forms.gle/cLmgoubo87g31oqS6" target="_blank" rel="noopener noreferrer" className="hover:text-gold transition-colors">Inscrever-se</a></li>
-            <li><a href="https://drive.google.com/file/d/1MN7WpRxoYP6SZC_1zZpwbMWrMilSgHqR/view?usp=sharing" target="_blank" rel="noopener noreferrer" className="hover:text-gold transition-colors">Edital 2026.1</a></li>
             <li><Link to="/calendario" className="hover:text-gold transition-colors">Calendário</Link></li>
             <li><Link to="/contato" className="hover:text-gold transition-colors">Contato</Link></li>
           </ul>

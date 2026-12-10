@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useCalendario } from '@/hooks/useCalendario'
+import { useColunaExiste } from '@/hooks/useColunaExiste'
+import { categoriaDe, categoriaPadrao, categoriasCalendario, rotuloCategoria, type CategoriaCalendario } from '@/lib/calendario'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -39,6 +41,7 @@ const tipoColors: Record<string, string> = {
 export function AdminCalendario() {
   const { eventos, loading, error, refetch } = useCalendario({ includeInactive: true })
   const { toast } = useToast()
+  const temCategoria = useColunaExiste('calendario', 'categoria')
   const [open, setOpen] = useState(false)
   const [editingEvento, setEditingEvento] = useState<CalendarioEvento | null>(null)
   const [saving, setSaving] = useState(false)
@@ -207,7 +210,7 @@ export function AdminCalendario() {
                 Novo Evento
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle className="text-navy">
                   {editingEvento ? 'Editar Evento' : 'Novo Evento'}
@@ -257,6 +260,37 @@ export function AdminCalendario() {
                       </SelectContent>
                     </Select>
                   </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="categoria">Aba no calendário público</Label>
+                  <Select
+                    disabled={!temCategoria}
+                    value={formData.categoria ?? 'auto'}
+                    onValueChange={(value) => setFormData({
+                      ...formData,
+                      categoria: value === 'auto' ? null : (value as CategoriaCalendario),
+                    })}
+                  >
+                    <SelectTrigger id="categoria">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="auto">
+                        Automática pelo tipo ({rotuloCategoria(categoriaPadrao(formData.tipo ?? 'Reunião'))})
+                      </SelectItem>
+                      {categoriasCalendario.map((c) => (
+                        <SelectItem key={c.valor} value={c.valor}>
+                          {c.rotulo}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {temCategoria === false && (
+                    <p className="text-xs text-muted-foreground">
+                      Disponível depois de aplicar a atualização do banco (SITE-07).
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -312,6 +346,7 @@ export function AdminCalendario() {
                 <TableHead>Data</TableHead>
                 <TableHead>Título</TableHead>
                 <TableHead>Tipo</TableHead>
+                <TableHead>Aba</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Ações</TableHead>
               </TableRow>
@@ -337,6 +372,7 @@ export function AdminCalendario() {
                       {evento.tipo}
                     </Badge>
                   </TableCell>
+                  <TableCell>{rotuloCategoria(categoriaDe(evento))}</TableCell>
                   <TableCell>
                     <Switch
                       checked={evento.ativo}

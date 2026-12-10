@@ -1,15 +1,12 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts'
+import { corsHeaders, jsonResponse, requireAdmin } from '../_shared/auth.ts'
+import { escapeHtml, umaLinha } from '../_shared/html.ts'
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
 
 interface EmailRequest {
   assunto: string
   mensagem: string
-  user_id: string
 }
 
 serve(async (req) => {
@@ -19,12 +16,15 @@ serve(async (req) => {
   }
 
   try {
-    // Pegar dados do request (incluindo user_id enviado pelo cliente)
-    const { assunto, mensagem, user_id }: EmailRequest = await req.json()
+    // Só admin autenticado pode enviar comunicados
+    const auth = await requireAdmin(req)
+    if (auth.response) return auth.response
 
-    if (!assunto || !mensagem || !user_id) {
+    const { assunto, mensagem }: EmailRequest = await req.json()
+
+    if (typeof assunto !== 'string' || typeof mensagem !== 'string' || !assunto || !mensagem) {
       return new Response(
-        JSON.stringify({ success: false, error: 'Subject, message and user_id are required' }),
+        JSON.stringify({ success: false, error: 'Assunto e mensagem são obrigatórios' }),
         {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           status: 400
@@ -40,7 +40,7 @@ serve(async (req) => {
 
     if (!GMAIL_EMAIL || !GMAIL_PASSWORD) {
       return new Response(
-        JSON.stringify({ success: false, error: 'Gmail credentials not configured' }),
+        JSON.stringify({ success: false, error: 'Envio de email indisponível' }),
         {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           status: 500
@@ -150,10 +150,10 @@ serve(async (req) => {
         <body>
           <div class="header">
             <div class="logo">LIDA - PUC-SP</div>
-            <p style="margin: 0; opacity: 0.9;">Laboratório de IA e direito aplicado</p>
+            <p style="margin: 0; opacity: 0.9;">Laboratório de Inteligência Artificial Aplicada no Direito</p>
           </div>
           <div class="content">
-            <div class="message">${mensagem.replace(/\n/g, '<br>')}</div>
+            <div class="message">${escapeHtml(mensagem).replace(/\n/g, '<br>')}</div>
           </div>
           <div class="footer">
             <p style="margin: 0 0 5px 0;">—</p>
@@ -173,7 +173,7 @@ serve(async (req) => {
         await client.send({
           from: `LIDA PUC-SP <${GMAIL_EMAIL}>`,
           to: email,
-          subject: assunto,
+          subject: umaLinha(assunto),
           content: mensagem,
           html: htmlContent,
         })
@@ -203,12 +203,14 @@ serve(async (req) => {
         body: JSON.stringify({
           assunto,
           mensagem,
-          enviado_por: user_id,
+          enviado_por: auth.user.id,
           destinatarios: emails,
           status
         })
       }
     )
+
+    if (errors.length > 0) console.error('[send-email] Falhas no envio:', errors)
 
     return new Response(
       JSON.stringify({
@@ -217,8 +219,7 @@ serve(async (req) => {
         data: {
           total: emails.length,
           success: successCount,
-          failed: errors.length,
-          errors: errors.length > 0 ? errors : undefined
+          failed: errors.length
         }
       }),
       {
@@ -226,16 +227,8 @@ serve(async (req) => {
         status: 200
       }
     )
-  } catch (error: any) {
-    return new Response(
-      JSON.stringify({
-        success: false,
-        error: error.message || 'An error occurred'
-      }),
-      {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 500
-      }
-    )
+  } catch (error) {
+    console.error('[send-email]', error)
+    return jsonResponse({ success: false, error: 'Erro ao enviar comunicado' }, 500)
   }
 })

@@ -207,13 +207,6 @@ const ProcessoSeletivo = () => {
                       )}
                     </div>
                     <div className="flex gap-2">
-                      {proc.edital_url && (
-                        <Button variant="outline" size="sm" asChild>
-                          <a href={proc.edital_url} target="_blank" rel="noopener noreferrer">
-                            Ver Edital
-                          </a>
-                        </Button>
-                      )}
                       <Button 
                         variant="outline" 
                         size="sm"
@@ -264,29 +257,10 @@ const ProcessoSeletivo = () => {
 
   return (
     <Layout>
-      <PageHero eyebrow="Seletivo" title="Processo Seletivo" subtitle="Faça parte do LIDA! Confira o edital e inscreva-se." />
+      <PageHero eyebrow="Seletivo" title="Processo Seletivo" subtitle="Faça parte do LIDA! Confira as informações e inscreva-se." />
 
       <section className="section-padding bg-cream">
         <div className="container mx-auto max-w-3xl">
-          {/* Edital Card */}
-          {processo.edital_url && (
-            <div className="relative overflow-hidden bg-navy-deep border border-gold/40 rounded-3xl p-10 mb-8 text-center shadow-2xl shadow-navy/20 reveal">
-              <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,hsl(var(--gold)/0.18),transparent_60%)]" />
-              <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gold/20 mb-4">
-                <svg className="w-8 h-8 text-gold" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-              </div>
-              <h2 className="text-2xl font-display font-bold mb-3 text-gold">{processo.titulo}</h2>
-              <p className="text-cream/80 mb-6">{processo.edital_descricao}</p>
-              <Button variant="hero" size="lg" asChild className="btn-sweep relative">
-                <a href={processo.edital_url} target="_blank" rel="noopener noreferrer">
-                  Acessar Edital Completo
-                </a>
-              </Button>
-            </div>
-          )}
-
           {/* Inscrição Card */}
           {processo.inscricao_url && (
             <div className="card-light !border-gold/40 mb-10 text-center reveal">

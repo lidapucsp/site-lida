@@ -1,3 +1,17 @@
+# Regras de acesso (RLS)
+
+Todas as tabelas de `public` têm RLS ligado. Quem lê e escreve cada uma: `supabase/auditoria/seg-02-matriz.md`.
+
+- Admin = `profiles.is_admin`, verificado pela função `public.is_admin(uuid)` (`security definer`).
+- `on_auth_user_created` (em `auth.users`) cria o perfil via `handle_new_user()`, sem privilégio de admin.
+- Gatilhos `guarda_*` (migration `20261205000001`) travam colunas sensíveis em `profiles`, `comunicados_ecossistema`, `tarefas_ecossistema`, `forum_posts` e `forum_comentarios` para quem não é admin.
+- Processo seletivo e tabelas filhas só são públicos com `exibir_site = true`; admin vê tudo, inclusive itens inativos de eixos, eventos, publicações, membros e calendário (migration `20261206000000`).
+- `anon` só tem leitura (limitada pelo RLS) e `insert` em `contatos`. Tabela nova que o visitante precise escrever exige `grant` explícito.
+- Tabela nova: ligar o RLS e criar as políticas na própria migration.
+- `eventos` também tem as colunas `data_fim` (`date`) e `horario_fim` (`time`), ambas opcionais.
+- `eventos.participacao_lida` (`text`, opcional): `participante`, `parceiro` ou vazio (evento geral). Migration `20261210000000`.
+- `calendario.categoria` (`text`, opcional): `aula`, `oficina`, `evento` ou vazio (definida pelo `tipo`). Migration `20261210000001`.
+
 ## Table `areas_interesse`
 
 ### Columns
@@ -47,6 +61,7 @@ Eventos do calendário LIDA
 | `data` | `date` |  |
 | `tipo` | `text` |  |
 | `descricao` | `text` |  Nullable |
+| `categoria` | `text` |  Nullable |
 | `ativo` | `bool` |  Nullable |
 | `created_at` | `timestamptz` |  Nullable |
 | `updated_at` | `timestamptz` |  Nullable |
@@ -124,6 +139,7 @@ Mensagens recebidas através do formulário de contato
 | `url_materiais` | `text` |  Nullable |
 | `capacidade` | `int4` |  Nullable |
 | `organizador` | `text` |  Nullable |
+| `participacao_lida` | `text` |  Nullable |
 | `ativo` | `bool` |  Nullable |
 | `created_at` | `timestamptz` |  Nullable |
 | `updated_at` | `timestamptz` |  Nullable |

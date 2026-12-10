@@ -6,6 +6,7 @@ type Membro = Database['public']['Tables']['membros']['Row'];
 
 interface UseMembrosOptions {
   tipo?: 'coordenador' | 'diretor' | 'presidente' | 'membro' | 'todos';
+  includeInactive?: boolean;
 }
 
 export function useMembros(options: UseMembrosOptions = { tipo: 'todos' }) {
@@ -19,8 +20,9 @@ export function useMembros(options: UseMembrosOptions = { tipo: 'todos' }) {
       let query = supabase
         .from('membros')
         .select('*')
-        .eq('ativo', true)
         .order('ordem', { ascending: true });
+
+      if (!options.includeInactive) query = query.eq('ativo', true);
 
       // Filtrar por tipo se não for 'todos'
       if (options.tipo !== 'todos') {
@@ -37,7 +39,7 @@ export function useMembros(options: UseMembrosOptions = { tipo: 'todos' }) {
     } finally {
       setLoading(false);
     }
-  }, [options.tipo]);
+  }, [options.tipo, options.includeInactive]);
 
   useEffect(() => {
     fetchMembros();

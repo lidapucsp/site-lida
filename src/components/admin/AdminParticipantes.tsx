@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
-import { useAuth } from '@/hooks/useAuth'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
@@ -16,7 +15,6 @@ import type { Database } from '@/types/database'
 type Profile = Database['public']['Tables']['profiles']['Row']
 
 export function AdminParticipantes() {
-  const { user } = useAuth()
   const { toast } = useToast()
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [loading, setLoading] = useState(true)
@@ -269,19 +267,19 @@ export function AdminParticipantes() {
       } else {
         // Criar novo usuário via Edge Function
         const { data: { session } } = await supabase.auth.getSession()
-        const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-        
+        if (!session) throw new Error('Sessão expirada. Faça login novamente.')
+
         const response = await fetch(
           `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-users`,
           {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'Authorization': `Bearer ${anonKey}`,
+              'Authorization': `Bearer ${session.access_token}`,
+              'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
             },
             body: JSON.stringify({
               action: 'create',
-              user_id: user?.id,
               email: formData.email,
               password: formData.password,
               username: formData.username.trim(),
@@ -329,19 +327,20 @@ export function AdminParticipantes() {
     setUpdating(deletingProfile.id)
     try {
       // Deletar via Edge Function
-      const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-      
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) throw new Error('Sessão expirada. Faça login novamente.')
+
       const response = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-users`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${anonKey}`,
+            'Authorization': `Bearer ${session.access_token}`,
+            'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
           },
           body: JSON.stringify({
             action: 'delete',
-            user_id: user?.id,
             target_user_id: deletingProfile.id
           })
         }
@@ -379,19 +378,20 @@ export function AdminParticipantes() {
     setUpdating(userToDelete.id)
     try {
       // Deletar via Edge Function
-      const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-      
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) throw new Error('Sessão expirada. Faça login novamente.')
+
       const response = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-users`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${anonKey}`,
+            'Authorization': `Bearer ${session.access_token}`,
+            'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
           },
           body: JSON.stringify({
             action: 'delete',
-            user_id: user?.id,
             target_user_id: userToDelete.id
           })
         }

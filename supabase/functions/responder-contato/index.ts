@@ -1,10 +1,8 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts'
+import { corsHeaders, jsonResponse, requireAdmin } from '../_shared/auth.ts'
+import { escapeHtml, umaLinha } from '../_shared/html.ts'
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
 
 interface RespostaContatoRequest {
   destinatario_email: string
@@ -21,6 +19,10 @@ serve(async (req) => {
   }
 
   try {
+    // Só admin autenticado pode responder contatos
+    const auth = await requireAdmin(req)
+    if (auth.response) return auth.response
+
     const { 
       destinatario_email, 
       destinatario_nome, 
@@ -29,7 +31,8 @@ serve(async (req) => {
       resposta 
     }: RespostaContatoRequest = await req.json()
 
-    if (!destinatario_email || !destinatario_nome || !assunto_original || !resposta) {
+    const obrigatorios = [destinatario_email, destinatario_nome, assunto_original, resposta]
+    if (obrigatorios.some((v) => typeof v !== 'string' || !v)) {
       return new Response(
         JSON.stringify({ success: false, error: 'Campos obrigatórios faltando' }),
         {
@@ -45,7 +48,7 @@ serve(async (req) => {
 
     if (!GMAIL_EMAIL || !GMAIL_PASSWORD) {
       return new Response(
-        JSON.stringify({ success: false, error: 'Credenciais do Gmail não configuradas' }),
+        JSON.stringify({ success: false, error: 'Envio de email indisponível' }),
         {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           status: 500
@@ -92,16 +95,16 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helv
 <div class="container">
 <div class="header">
 <div class="logo">LIDA</div>
-<div class="subtitle">Laboratório de Inteligência e Direito Aplicado</div>
+<div class="subtitle">Laboratório de Inteligência Artificial Aplicada no Direito</div>
 </div>
 <div class="content">
-<div class="greeting">Olá <strong>${destinatario_nome}</strong>,</div>
-<div class="resposta">${resposta.split('\n').map((linha: string) => `<p style="margin: 0 0 10px 0;">${linha || '&nbsp;'}</p>`).join('')}</div>
-${mensagem_original ? `<div class="original-message"><div class="original-label">Em resposta à sua mensagem:</div><div class="original-text">${mensagem_original}</div></div>` : ''}
+<div class="greeting">Olá <strong>${escapeHtml(destinatario_nome)}</strong>,</div>
+<div class="resposta">${resposta.split('\n').map((linha: string) => `<p style="margin: 0 0 10px 0;">${escapeHtml(linha) || '&nbsp;'}</p>`).join('')}</div>
+${mensagem_original ? `<div class="original-message"><div class="original-label">Em resposta à sua mensagem:</div><div class="original-text">${escapeHtml(String(mensagem_original))}</div></div>` : ''}
 </div>
 <div class="footer">
 <div class="footer-logo">LIDA - PUC-SP</div>
-<div>Laboratório de Inteligência e Direito Aplicado</div>
+<div>Laboratório de Inteligência Artificial Aplicada no Direito</div>
 <div>Pontifícia Universidade Católica de São Paulo</div>
 <div style="margin-top: 10px;"><a href="https://instagram.com/lidapucsp" style="color: #d4af37; text-decoration: none;">@lidapucsp</a> • <a href="mailto:lidapucsp@gmail.com" style="color: #d4af37; text-decoration: none;">lidapucsp@gmail.com</a></div>
 </div>
@@ -113,7 +116,7 @@ ${mensagem_original ? `<div class="original-message"><div class="original-label"
     await client.send({
       from: `LIDA - PUC-SP <${GMAIL_EMAIL}>`,
       to: destinatario_email,
-      subject: `Re: ${assunto_original}`,
+      subject: `Re: ${umaLinha(assunto_original)}`,
       content: resposta,
       html: htmlContent,
     })
@@ -132,16 +135,7 @@ ${mensagem_original ? `<div class="original-message"><div class="original-label"
     )
 
   } catch (error) {
-    console.error('Error sending email:', error)
-    return new Response(
-      JSON.stringify({ 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Erro desconhecido ao enviar email' 
-      }),
-      {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 500
-      }
-    )
+    console.error('[responder-contato]', error)
+    return jsonResponse({ success: false, error: 'Erro ao enviar email' }, 500)
   }
 })
