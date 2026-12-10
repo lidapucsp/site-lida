@@ -8,7 +8,7 @@ const navLinks = [
   { label: "Sobre", path: "/sobre" },
   { label: "Eixos", path: "/eixos" },
   { label: "Publicações", path: "/publicacoes" },
-  { label: "Eventos", path: "/eventos" },
+  { label: "Eventos e atividades", path: "/eventos" },
   { label: "Seletivo", path: "/processo-seletivo" },
   { label: "Calendário", path: "/calendario" },
   { label: "Conceitos", path: "/conceitos" },
@@ -31,12 +31,12 @@ const Navbar = () => {
         </Link>
 
         {/* Desktop */}
-        <nav className="hidden lg:flex items-center gap-2">
+        <nav className="hidden xl:flex items-center gap-0.5 2xl:gap-1">
           {navLinks.map((l) => (
             <Link
               key={l.path}
               to={l.path}
-              className={`relative px-4 py-2.5 text-sm font-semibold uppercase tracking-wider transition-colors duration-300 after:absolute after:left-4 after:right-4 after:bottom-1 after:h-0.5 after:rounded-full after:bg-gold after:origin-left after:transition-transform after:duration-300 ${
+              className={`relative whitespace-nowrap px-2 py-2.5 text-xs font-semibold uppercase tracking-wide transition-colors duration-300 2xl:px-2.5 2xl:text-[13px] after:absolute after:left-2 after:right-2 after:bottom-1 after:h-0.5 after:rounded-full after:bg-gold after:origin-left after:transition-transform after:duration-300 ${
                 location.pathname === l.path
                   ? "text-gold after:scale-x-100"
                   : "text-primary-foreground/75 hover:text-gold after:scale-x-0 hover:after:scale-x-100"
@@ -47,7 +47,7 @@ const Navbar = () => {
           ))}
         </nav>
 
-        <Button variant="hero" size="sm" className="hidden lg:inline-flex shadow-lg shadow-gold/20" asChild>
+        <Button variant="hero" size="sm" className="hidden xl:inline-flex shadow-lg shadow-gold/20" asChild>
           <Link to="/membros">
             <User className="w-4 h-4 mr-2" />
             Área de Membros
@@ -57,7 +57,7 @@ const Navbar = () => {
         {/* Mobile toggle */}
         <button
           onClick={() => setOpen(!open)}
-          className="lg:hidden text-primary-foreground p-2 hover:bg-primary-foreground/10 rounded-lg transition-colors"
+          className="xl:hidden text-primary-foreground p-2 hover:bg-primary-foreground/10 rounded-lg transition-colors"
           aria-label="Menu"
         >
           {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -66,7 +66,7 @@ const Navbar = () => {
 
       {/* Mobile menu */}
       {open && (
-        <nav className="lg:hidden glass-dark border-t border-gold/10 animate-fade-in shadow-2xl">
+        <nav className="xl:hidden glass-dark border-t border-gold/10 animate-fade-in shadow-2xl">
           <div className="container mx-auto px-4 py-6 flex flex-col gap-2">
             {navLinks.map((l) => (
               <Link

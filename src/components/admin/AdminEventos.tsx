@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useEventos } from '@/hooks/useEventos'
+import { useColunaExiste } from '@/hooks/useColunaExiste'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -17,10 +18,12 @@ import type { Database } from '@/types/database'
 
 type Evento = Database['public']['Tables']['eventos']['Row']
 type EventoInsert = Database['public']['Tables']['eventos']['Insert']
+type Participacao = NonNullable<Evento['participacao_lida']>
 
 export function AdminEventos() {
   const { eventos, loading, error, refetch } = useEventos({ status: 'todos' })
   const { toast } = useToast()
+  const temParticipacao = useColunaExiste('eventos', 'participacao_lida')
   const [open, setOpen] = useState(false)
   const [editingEvento, setEditingEvento] = useState<Evento | null>(null)
   const [saving, setSaving] = useState(false)
@@ -337,6 +340,32 @@ export function AdminEventos() {
                 </div>
 
                 <div className="space-y-2">
+                  <Label htmlFor="participacao_lida">Participação do LIDA</Label>
+                  <Select
+                    disabled={!temParticipacao}
+                    value={formData.participacao_lida ?? 'geral'}
+                    onValueChange={(value) => setFormData({
+                      ...formData,
+                      participacao_lida: value === 'geral' ? null : (value as Participacao),
+                    })}
+                  >
+                    <SelectTrigger id="participacao_lida">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="geral">Evento geral (sem destaque)</SelectItem>
+                      <SelectItem value="participante">O LIDA participou</SelectItem>
+                      <SelectItem value="parceiro">O LIDA foi parceiro</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {temParticipacao === false
+                      ? 'Disponível depois de aplicar a atualização do banco (SITE-06).'
+                      : 'Eventos com participação ou parceria aparecem em destaque na página pública.'}
+                  </p>
+                </div>
+
+                <div className="space-y-2">
                   <Label htmlFor="capacidade">Capacidade (opcional)</Label>
                   <Input
                     id="capacidade"
@@ -423,7 +452,14 @@ export function AdminEventos() {
             {eventos && eventos.length > 0 ? (
               eventos.map((evento) => (
                 <TableRow key={evento.id}>
-                  <TableCell className="font-medium">{evento.titulo}</TableCell>
+                  <TableCell className="font-medium">
+                    {evento.titulo}
+                    {evento.participacao_lida && (
+                      <Badge className="ml-2 bg-gold/15 text-gold-dark">
+                        {evento.participacao_lida === 'parceiro' ? 'Parceiro' : 'Participou'}
+                      </Badge>
+                    )}
+                  </TableCell>
                   <TableCell className="capitalize">{evento.tipo}</TableCell>
                   <TableCell>
                     {new Date(evento.data_evento).toLocaleDateString('pt-BR')}

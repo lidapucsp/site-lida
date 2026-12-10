@@ -9,6 +9,7 @@ Todas as tabelas de `public` têm RLS ligado. Quem lê e escreve cada uma: `supa
 - `anon` só tem leitura (limitada pelo RLS) e `insert` em `contatos`. Tabela nova que o visitante precise escrever exige `grant` explícito.
 - Tabela nova: ligar o RLS e criar as políticas na própria migration.
 - `eventos` também tem as colunas `data_fim` (`date`) e `horario_fim` (`time`), ambas opcionais.
+- `eventos.participacao_lida` (`text`, opcional): `participante`, `parceiro` ou vazio (evento geral). Migration `20261210000000`.
 
 ## Table `areas_interesse`
 
@@ -136,6 +137,7 @@ Mensagens recebidas através do formulário de contato
 | `url_materiais` | `text` |  Nullable |
 | `capacidade` | `int4` |  Nullable |
 | `organizador` | `text` |  Nullable |
+| `participacao_lida` | `text` |  Nullable |
 | `ativo` | `bool` |  Nullable |
 | `created_at` | `timestamptz` |  Nullable |
 | `updated_at` | `timestamptz` |  Nullable |
