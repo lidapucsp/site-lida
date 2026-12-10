@@ -20,7 +20,7 @@ const Navbar = () => {
   const location = useLocation();
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 bg-navy-deep/80 backdrop-blur-xl border-b border-gold/15 shadow-xl">
+    <header className="fixed top-0 left-0 right-0 z-[60] bg-navy-deep/80 backdrop-blur-xl border-b border-gold/15 shadow-xl">
       <div className="container mx-auto flex items-center justify-between h-20 px-4">
         <Link to="/" className="flex items-center group">
           <img 
@@ -66,7 +66,7 @@ const Navbar = () => {
 
       {/* Mobile menu */}
       {open && (
-        <nav className="xl:hidden glass-dark border-t border-gold/10 animate-fade-in shadow-2xl">
+        <nav className="xl:hidden max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain glass-dark border-t border-gold/10 animate-fade-in shadow-2xl">
           <div className="container mx-auto px-4 py-6 flex flex-col gap-2">
             {navLinks.map((l) => (
               <Link
