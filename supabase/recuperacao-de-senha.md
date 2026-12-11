@@ -61,7 +61,7 @@ LIDA: crie uma nova senha
 <p><a href="{{ .ConfirmationURL }}">Criar nova senha</a></p>
 <p>O link vale por tempo limitado e só pode ser usado uma vez.</p>
 <p>Se você não fez esse pedido, ignore este e-mail: sua senha continua a mesma.</p>
-<p>LIDA · Laboratório de Inteligência e Direito Aplicado · PUC-SP</p>
+<p>LIDA · Laboratório de Inteligência Artificial Aplicada no Direito · PUC-SP</p>
 ```
 
 Não apagar nem alterar o `{{ .ConfirmationURL }}`.
