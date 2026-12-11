@@ -6,6 +6,26 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[]
 
+export type AreaId = 'marketing' | 'academico' | 'administrativo' | 'tecnologia' | 'parcerias'
+export type PrioridadeTarefa = 'baixa' | 'media' | 'alta'
+export type StatusTarefa =
+  | 'pendente'
+  | 'recusada'
+  | 'a_fazer'
+  | 'em_andamento'
+  | 'revisao'
+  | 'concluido'
+export type AcaoTarefa =
+  | 'iniciar'
+  | 'voltar_a_fazer'
+  | 'finalizar'
+  | 'aprovar_entrega'
+  | 'devolver'
+  | 'reabrir'
+  | 'aprovar_pedido'
+  | 'recusar_pedido'
+  | 'reenviar'
+
 export interface Database {
   public: {
     Tables: {
@@ -1262,12 +1282,126 @@ export interface Database {
         }
         Relationships: []
       }
+      // Sistema novo (PERM-02 / TAR-02): ver supabase/SISTEMA_NOVO_BANCO.md
+      areas: {
+        Row: {
+          id: AreaId
+          nome: string
+          ordem: number
+        }
+        // somente leitura: grave pelas funções em Functions
+        Insert: Record<string, never>
+        Update: Record<string, never>
+        Relationships: []
+      }
+      pessoas_cargos: {
+        Row: {
+          id: string
+          pessoa_id: string
+          cargo: 'admin' | 'presidente' | 'diretor' | 'colaborador'
+          area_id: AreaId | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          pessoa_id: string
+          cargo: 'admin' | 'presidente' | 'diretor' | 'colaborador'
+          area_id?: AreaId | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          pessoa_id?: string
+          cargo?: 'admin' | 'presidente' | 'diretor' | 'colaborador'
+          area_id?: AreaId | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      quadro_tarefas: {
+        Row: {
+          id: string
+          titulo: string
+          descricao: string
+          prazo: string | null
+          prioridade: PrioridadeTarefa
+          status: StatusTarefa
+          area_id: AreaId
+          responsavel_id: string | null
+          criador_id: string | null
+          criada_para: 'pessoa' | 'area' | 'grupo'
+          lote_id: string
+          motivo_recusa: string | null
+          comentario_revisao: string | null
+          concluida_em: string | null
+          created_at: string
+          updated_at: string
+        }
+        // somente leitura: grave pelas funções em Functions
+        Insert: Record<string, never>
+        Update: Record<string, never>
+        Relationships: []
+      }
+      quadro_tarefas_historico: {
+        Row: {
+          id: number
+          tarefa_id: string
+          autor_id: string | null
+          acao: string
+          status_anterior: StatusTarefa | null
+          status_novo: StatusTarefa
+          responsavel_id: string | null
+          comentario: string | null
+          detalhes: Json | null
+          created_at: string
+        }
+        // somente leitura: grave pelas funções em Functions
+        Insert: Record<string, never>
+        Update: Record<string, never>
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      criar_tarefas: {
+        Args: {
+          p_titulo: string
+          p_destino: 'pessoa' | 'area' | 'time' | 'todos' | 'diretores' | 'presidente'
+          p_area?: AreaId | null
+          p_pessoa?: string | null
+          p_descricao?: string
+          p_prazo?: string | null
+          p_prioridade?: PrioridadeTarefa
+          p_pedir_aprovacao?: boolean
+        }
+        Returns: Database['public']['Tables']['quadro_tarefas']['Row'][]
+      }
+      mover_tarefa: {
+        Args: {
+          p_tarefa: string
+          p_acao: AcaoTarefa
+          p_responsavel?: string | null
+          p_texto?: string | null
+        }
+        Returns: Database['public']['Tables']['quadro_tarefas']['Row']
+      }
+      editar_tarefa: {
+        Args: {
+          p_tarefa: string
+          p_titulo: string
+          p_descricao: string
+          p_prazo: string | null
+          p_prioridade: PrioridadeTarefa
+          p_responsavel?: string | null
+        }
+        Returns: Database['public']['Tables']['quadro_tarefas']['Row']
+      }
+      excluir_tarefa: {
+        Args: { p_tarefa: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

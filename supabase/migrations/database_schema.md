@@ -8,6 +8,7 @@ Todas as tabelas de `public` têm RLS ligado. Quem lê e escreve cada uma: `supa
 - Processo seletivo e tabelas filhas só são públicos com `exibir_site = true`; admin vê tudo, inclusive itens inativos de eixos, eventos, publicações, membros e calendário (migration `20261206000000`).
 - `anon` só tem leitura (limitada pelo RLS) e `insert` em `contatos`. Tabela nova que o visitante precise escrever exige `grant` explícito.
 - Tabela nova: ligar o RLS e criar as políticas na própria migration.
+- Sistema novo (`areas`, `pessoas_cargos`, `quadro_tarefas`, `quadro_tarefas_historico`; migrations `20261210000002` e `000003`): ver `supabase/SISTEMA_NOVO_BANCO.md`.
 - `eventos` também tem as colunas `data_fim` (`date`) e `horario_fim` (`time`), ambas opcionais.
 - `eventos.participacao_lida` (`text`, opcional): `participante`, `parceiro` ou vazio (evento geral). Migration `20261210000000`.
 - `calendario.categoria` (`text`, opcional): `aula`, `oficina`, `evento` ou vazio (definida pelo `tipo`). Migration `20261210000001`.
