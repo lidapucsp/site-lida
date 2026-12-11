@@ -171,7 +171,7 @@ begin
     when 'revisao' then
       if v_revisa then return array['aprovar_entrega', 'devolver']; end if;
     when 'concluido' then
-      if v_revisa or v_criador then return array['reabrir']; end if;
+      if v_revisa or (v_criador and v_gerencia) then return array['reabrir']; end if;
   end case;
   return '{}';
 end $$;

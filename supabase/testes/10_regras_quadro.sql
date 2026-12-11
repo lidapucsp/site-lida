@@ -340,6 +340,9 @@ select teste.como('dir_acad');
 select teste.nega($$ select public.mover_tarefa(current_setting('teste.pedido')::uuid, 'aprovar_entrega') $$, 'pedido para a área: quem revisa é a direção de destino');
 select teste.como('dir_adm');
 select teste.ok((public.mover_tarefa(current_setting('teste.pedido')::uuid, 'aprovar_entrega')).status = 'concluido', 'direção de destino aprova a entrega');
+select teste.como('dir_acad');
+select teste.nega($$ select public.mover_tarefa(current_setting('teste.pedido')::uuid, 'reabrir') $$, 'quem pediu não reabre o que outra área concluiu');
+select teste.ok(teste.status(current_setting('teste.pedido')::uuid) = 'concluido', 'e a tarefa continua concluída');
 
 -- parâmetro a mais não pula a aprovação
 select teste.como('dir_tec');
