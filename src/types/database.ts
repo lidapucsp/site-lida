@@ -135,7 +135,7 @@ export interface Database {
           capacidade: number | null
           organizador: string | null
           /** Ausente enquanto a migration 20261210000000 não for aplicada */
-          participacao_lida?: 'participante' | 'parceiro' | null
+          participacao_lida?: 'organizador' | 'participante' | 'parceiro' | null
           ativo: boolean
           created_at: string
           updated_at: string
@@ -154,7 +154,7 @@ export interface Database {
           url_materiais?: string | null
           capacidade?: number | null
           organizador?: string | null
-          participacao_lida?: 'participante' | 'parceiro' | null
+          participacao_lida?: 'organizador' | 'participante' | 'parceiro' | null
           ativo?: boolean
           created_at?: string
           updated_at?: string
@@ -173,7 +173,7 @@ export interface Database {
           url_materiais?: string | null
           capacidade?: number | null
           organizador?: string | null
-          participacao_lida?: 'participante' | 'parceiro' | null
+          participacao_lida?: 'organizador' | 'participante' | 'parceiro' | null
           ativo?: boolean
           created_at?: string
           updated_at?: string
