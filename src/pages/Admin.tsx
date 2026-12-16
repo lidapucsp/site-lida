@@ -45,6 +45,7 @@ import AdminComunicados from '@/components/admin/AdminComunicados'
 import { AdminProcessoSeletivo } from '@/components/admin/AdminProcessoSeletivo'
 import { AdminInteresses } from '@/components/admin/AdminInteresses'
 import AdminMateriais from '@/components/admin/AdminMateriais'
+import { parseISO } from 'date-fns'
 
 export default function Admin() {
   const navigate = useNavigate()
@@ -461,7 +462,7 @@ export default function Admin() {
                           {evento.titulo}
                         </div>
                         <div className="text-xs text-navy-light mt-1">
-                          {new Date(evento.data_evento).toLocaleDateString('pt-BR')}
+                          {parseISO(evento.data_evento).toLocaleDateString('pt-BR')}
                           {evento.horario && ` às ${evento.horario}`}
                         </div>
                       </div>
