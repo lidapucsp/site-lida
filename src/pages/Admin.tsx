@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
+import { AtalhosInternos } from '@/components/quadro/AtalhosInternos'
 import { RECURSOS } from '@/lib/recursos'
 import { useEixos } from '@/hooks/useEixos'
 import { usePublicacoes } from '@/hooks/usePublicacoes'
@@ -48,7 +49,7 @@ import AdminMateriais from '@/components/admin/AdminMateriais'
 
 export default function Admin() {
   const navigate = useNavigate()
-  const { profile, signOut } = useAuth()
+  const { user, profile, signOut } = useAuth()
   const { eixos } = useEixos()
   const { publicacoes } = usePublicacoes({ status: 'todos' })
   const { eventos } = useEventos({ status: 'todos' })
@@ -190,7 +191,8 @@ export default function Admin() {
               </p>
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <AtalhosInternos userId={user?.id} adminDoPainel={profile?.is_admin ?? false} />
               <Button
                 variant="hero"
                 size="sm"
