@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { RECURSOS } from '@/lib/recursos'
 import { useAuth } from '@/hooks/useAuth'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -85,7 +86,7 @@ export default function AreaMembros() {
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="w-full max-w-6xl mx-auto h-auto">
+          <TabsList className="grid grid-cols-2 sm:grid-cols-3 lg:flex w-full max-w-6xl mx-auto h-auto">
             <TabsTrigger
               value="materiais"
               className="data-[state=active]:bg-navy data-[state=active]:text-cream"
@@ -100,13 +101,15 @@ export default function AreaMembros() {
               <Video className="w-4 h-4 mr-2" />
               Reuniões
             </TabsTrigger>
-            <TabsTrigger
-              value="forum"
-              className="data-[state=active]:bg-navy data-[state=active]:text-cream"
-            >
-              <MessageSquare className="w-4 h-4 mr-2" />
-              Fórum
-            </TabsTrigger>
+            {RECURSOS.forum && (
+              <TabsTrigger
+                value="forum"
+                className="data-[state=active]:bg-navy data-[state=active]:text-cream"
+              >
+                <MessageSquare className="w-4 h-4 mr-2" />
+                Fórum
+              </TabsTrigger>
+            )}
             <TabsTrigger
               value="comunicados"
               className="data-[state=active]:bg-navy data-[state=active]:text-cream"
@@ -114,13 +117,15 @@ export default function AreaMembros() {
               <Mail className="w-4 h-4 mr-2" />
               Comunicados
             </TabsTrigger>
-            <TabsTrigger
-              value="interesses"
-              className="data-[state=active]:bg-navy data-[state=active]:text-cream"
-            >
-              <Heart className="w-4 h-4 mr-2" />
-              Interesses
-            </TabsTrigger>
+            {RECURSOS.interesses && (
+              <TabsTrigger
+                value="interesses"
+                className="data-[state=active]:bg-navy data-[state=active]:text-cream"
+              >
+                <Heart className="w-4 h-4 mr-2" />
+                Interesses
+              </TabsTrigger>
+            )}
             <TabsTrigger
               value="membros"
               className="data-[state=active]:bg-navy data-[state=active]:text-cream"
@@ -152,17 +157,21 @@ export default function AreaMembros() {
             <ReunioesSection />
           </TabsContent>
 
-          <TabsContent value="forum">
-            <ForumSection />
-          </TabsContent>
+          {RECURSOS.forum && (
+            <TabsContent value="forum">
+              <ForumSection />
+            </TabsContent>
+          )}
 
           <TabsContent value="comunicados">
             <ComunicadosSection />
           </TabsContent>
 
-          <TabsContent value="interesses">
-            <InteressesSection />
-          </TabsContent>
+          {RECURSOS.interesses && (
+            <TabsContent value="interesses">
+              <InteressesSection />
+            </TabsContent>
+          )}
 
           <TabsContent value="membros">
             <MembrosSection />

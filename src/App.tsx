@@ -19,6 +19,8 @@ import Privacidade from "./pages/Privacidade";
 import Cookies from "./pages/Cookies";
 import Termos from "./pages/Termos";
 import Login from "./pages/Login";
+import EsqueciSenha from "./pages/EsqueciSenha";
+import RedefinirSenha from "./pages/RedefinirSenha";
 import Admin from "./pages/Admin";
 import GerenciarTarefas from "./pages/GerenciarTarefas";
 import GerenciarContatos from "./pages/GerenciarContatos";
@@ -50,6 +52,8 @@ const App = () => (
           <Route path="/cookies" element={<Cookies />} />
           <Route path="/termos" element={<Termos />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/esqueci-senha" element={<EsqueciSenha />} />
+          <Route path="/redefinir-senha" element={<RedefinirSenha />} />
           <Route 
             path="/admin" 
             element={

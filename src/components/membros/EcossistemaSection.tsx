@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
+import { RECURSOS } from '@/lib/recursos';
 import { useMembrosEquipe } from '@/hooks/useEquipes';
 import { useTarefasEcossistema, type TarefaEcossistema } from '@/hooks/useTarefasEcossistema';
 import { useChatEquipe, useComunicados } from '@/hooks/useChatEcossistema';
@@ -141,7 +142,9 @@ export default function EcossistemaSection() {
   });
 
   // Chat da equipe - só quando tiver equipeId
-  const { mensagens, loading: loadingChat, enviarMensagem } = useChatEquipe(minhaEquipe?.id);
+  const { mensagens, loading: loadingChat, enviarMensagem } = useChatEquipe(
+    RECURSOS.chatEcossistema ? minhaEquipe?.id : undefined
+  );
 
   // Comunicados
   const { comunicados, loading: loadingComunicados, marcarComoLido } = useComunicados();
@@ -499,7 +502,9 @@ export default function EcossistemaSection() {
 
       {/* Tabs */}
       <Tabs defaultValue="tarefas" className="w-full">
-        <TabsList className="grid w-full grid-cols-4 bg-white border border-gold/20">
+        <TabsList
+          className={`grid w-full ${RECURSOS.chatEcossistema ? 'grid-cols-4' : 'grid-cols-3'} bg-white border border-gold/20 [&_svg]:hidden sm:[&_svg]:block [&>button]:px-1 sm:[&>button]:px-3 [&>button]:text-[13px] sm:[&>button]:text-sm`}
+        >
           <TabsTrigger value="tarefas" className="data-[state=active]:bg-navy data-[state=active]:text-cream">
             <Circle className="w-4 h-4 mr-2" />
             Tarefas
@@ -508,15 +513,17 @@ export default function EcossistemaSection() {
             <Users className="w-4 h-4 mr-2" />
             Membros
           </TabsTrigger>
-          <TabsTrigger value="chat" className="data-[state=active]:bg-navy data-[state=active]:text-cream">
-            <MessageSquare className="w-4 h-4 mr-2" />
-            Chat
-          </TabsTrigger>
+          {RECURSOS.chatEcossistema && (
+            <TabsTrigger value="chat" className="data-[state=active]:bg-navy data-[state=active]:text-cream">
+              <MessageSquare className="w-4 h-4 mr-2" />
+              Chat
+            </TabsTrigger>
+          )}
           <TabsTrigger value="comunicados" className="data-[state=active]:bg-navy data-[state=active]:text-cream">
             <Bell className="w-4 h-4 mr-2" />
             Comunicados
             {comunicadosNaoLidos.length > 0 && (
-              <Badge className="ml-2 bg-red-500 text-white text-xs">
+              <Badge className="ml-1 sm:ml-2 px-1.5 sm:px-2.5 bg-red-500 text-white text-xs">
                 {comunicadosNaoLidos.length}
               </Badge>
             )}
@@ -702,7 +709,7 @@ export default function EcossistemaSection() {
           </Card>
         </TabsContent>
 
-        {/* Tab: Chat */}
+        {/* Tab: Chat (sem o gatilho acima, este conteúdo não é exibido; ver RECURSOS) */}
         <TabsContent value="chat" className="space-y-4">
           <Card className="bg-white border-gold/20">
             <CardHeader>

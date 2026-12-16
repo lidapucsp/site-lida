@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
+import { RECURSOS } from '@/lib/recursos'
 import { useEixos } from '@/hooks/useEixos'
 import { usePublicacoes } from '@/hooks/usePublicacoes'
 import { useEventos } from '@/hooks/useEventos'
@@ -214,7 +215,7 @@ export default function Admin() {
 
       <div className="container mx-auto px-4 py-8">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="w-full justify-start h-auto">
+          <TabsList className="grid grid-cols-5 sm:flex w-full sm:justify-start h-auto">
             <TabsTrigger 
               value="dashboard" 
               className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
@@ -271,13 +272,15 @@ export default function Admin() {
               <Users className="w-4 h-4" />
               <span className="hidden sm:inline">Membros</span>
             </TabsTrigger>
-            <TabsTrigger 
-              value="interesses"
-              className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
-            >
-              <Heart className="w-4 h-4" />
-              <span className="hidden sm:inline">Interesses</span>
-            </TabsTrigger>
+            {RECURSOS.interesses && (
+              <TabsTrigger 
+                value="interesses"
+                className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
+              >
+                <Heart className="w-4 h-4" />
+                <span className="hidden sm:inline">Interesses</span>
+              </TabsTrigger>
+            )}
             <TabsTrigger 
               value="comunicados"
               className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
@@ -584,9 +587,11 @@ export default function Admin() {
             <AdminMembrosGeral />
           </TabsContent>
 
-          <TabsContent value="interesses">
-            <AdminInteresses />
-          </TabsContent>
+          {RECURSOS.interesses && (
+            <TabsContent value="interesses">
+              <AdminInteresses />
+            </TabsContent>
+          )}
 
           <TabsContent value="comunicados">
             <AdminComunicados />
