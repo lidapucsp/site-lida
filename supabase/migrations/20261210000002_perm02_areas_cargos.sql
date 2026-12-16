@@ -98,17 +98,25 @@ returns boolean language sql stable security definer set search_path = public, p
   select exists (select 1 from public.pessoas_cargos where pessoa_id = p_pessoa)
 $$;
 
--- Quem dá e tira cargos: admin do sistema novo ou, na transição, admin do painel atual.
-create or replace function lida_interno.pode_gerenciar_cargos(p_pessoa uuid)
+-- Quem dá e tira o cargo de admin: admin do sistema novo ou, na transição, admin do painel atual.
+create or replace function lida_interno.pode_gerenciar_admin(p_pessoa uuid)
 returns boolean language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(public.is_admin(p_pessoa), false)
          or lida_interno.tem_cargo(p_pessoa, 'admin')
 $$;
 
+-- Quem dá e tira os outros cargos: os de cima e a presidência.
+create or replace function lida_interno.pode_gerenciar_cargos(p_pessoa uuid)
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select lida_interno.pode_gerenciar_admin(p_pessoa)
+         or lida_interno.tem_cargo(p_pessoa, 'presidente')
+$$;
+
 revoke all on all functions in schema lida_interno from public, anon;
 grant execute on function
   lida_interno.tem_algum_cargo(uuid),
-  lida_interno.pode_gerenciar_cargos(uuid)
+  lida_interno.pode_gerenciar_cargos(uuid),
+  lida_interno.pode_gerenciar_admin(uuid)
   to authenticated;
 
 -- ============================================================
@@ -137,11 +145,15 @@ create policy "Ver cargos" on public.pessoas_cargos
     or lida_interno.pode_gerenciar_cargos(auth.uid())
   );
 
-drop policy if exists "Admin gerencia cargos" on public.pessoas_cargos;
-create policy "Admin gerencia cargos" on public.pessoas_cargos
+-- A presidência distribui cargos, menos o de admin: "using" vale para a linha
+-- como está e "with check" para como ficaria.
+drop policy if exists "Admin e presidência gerenciam cargos" on public.pessoas_cargos;
+create policy "Admin e presidência gerenciam cargos" on public.pessoas_cargos
   for all to authenticated
-  using (lida_interno.pode_gerenciar_cargos(auth.uid()))
-  with check (lida_interno.pode_gerenciar_cargos(auth.uid()));
+  using (lida_interno.pode_gerenciar_cargos(auth.uid())
+         and (cargo <> 'admin' or lida_interno.pode_gerenciar_admin(auth.uid())))
+  with check (lida_interno.pode_gerenciar_cargos(auth.uid())
+              and (cargo <> 'admin' or lida_interno.pode_gerenciar_admin(auth.uid())));
 
 commit;
 

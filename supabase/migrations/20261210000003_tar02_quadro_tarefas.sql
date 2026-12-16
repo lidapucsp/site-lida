@@ -2,10 +2,11 @@
 -- Só acrescenta: as tabelas "tarefas" e "tarefas_ecossistema" não mudam.
 --
 -- Como a segurança funciona: pela API as duas tabelas novas são SOMENTE LEITURA.
--- Criar, mover, editar e excluir só pelas funções abaixo, que conferem o cargo.
+-- Criar, mover, editar, arquivar e excluir só pelas funções abaixo, que conferem o cargo.
 -- Assim ninguém muda o status, o criador ou o responsável direto na tabela.
 --
--- As regras repetem as de src/lib/permissoesTarefas.ts (protótipo do quadro).
+-- Base: src/lib/permissoesTarefas.ts (protótipo). Diferenças decididas depois:
+-- admin e presidência podem tudo no quadro, e há arquivamento.
 -- Explicação: supabase/SISTEMA_NOVO_BANCO.md
 -- Reversão: supabase/reversao/20261210000003_tar02_quadro_tarefas.sql
 begin;
@@ -41,6 +42,9 @@ create table if not exists public.quadro_tarefas (
   motivo_recusa text,
   comentario_revisao text,
   concluida_em timestamptz,
+  -- arquivada = fora do quadro, com o histórico preservado
+  arquivada_em timestamptz,
+  arquivada_por uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -90,7 +94,8 @@ returns boolean language sql stable security definer set search_path = public, p
     false)
 $$;
 
--- Quem aprova a entrega. Tarefa criada para si mesmo não passa por revisão.
+-- Quem é chamado a aprovar a entrega (admin e presidência também podem aprovar qualquer uma).
+-- Tarefa criada para si mesmo não passa por revisão.
 create or replace function lida_interno.revisores(t public.quadro_tarefas)
 returns uuid[] language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
@@ -124,19 +129,13 @@ begin
   where x is not null
     and lida_interno.pode_ver_tarefa(x, t.area_id, t.status, t.responsavel_id, t.criador_id);
 
-  -- quem revisaria saiu do LIDA ou perdeu o cargo: presidência e direção da área; por último, admin
+  -- quem revisaria saiu do LIDA ou perdeu o cargo: presidência e direção da área
   if cardinality(v_lista) = 0 then
     select coalesce(array_agg(distinct pessoa_id), '{}') into v_lista
     from public.pessoas_cargos
     where (cargo = 'presidente' or (cargo = 'diretor' and area_id = t.area_id))
       and pessoa_id <> t.responsavel_id;
   end if;
-  if cardinality(v_lista) = 0 then
-    select coalesce(array_agg(pessoa_id), '{}') into v_lista
-    from public.pessoas_cargos
-    where cargo = 'admin' and pessoa_id <> t.responsavel_id;
-  end if;
-
   return v_lista;
 end $$;
 
@@ -149,18 +148,28 @@ declare
   v_gerencia boolean;
   v_revisa boolean;
 begin
-  if not lida_interno.pode_ver_tarefa(p_pessoa, t.area_id, t.status, t.responsavel_id, t.criador_id) then
+  -- arquivada não anda: só restaurar ou excluir
+  if t.arquivada_em is not null
+     or not lida_interno.pode_ver_tarefa(p_pessoa, t.area_id, t.status, t.responsavel_id, t.criador_id) then
     return '{}';
   end if;
-  v_gerencia := lida_interno.eh_gestor_geral(p_pessoa) or lida_interno.dirige(p_pessoa, t.area_id);
+  -- admin e presidência: tudo o que o status permite, em qualquer tarefa
+  if lida_interno.eh_gestor_geral(p_pessoa) then
+    return case t.status
+      when 'pendente' then array['aprovar_pedido', 'recusar_pedido']
+      when 'recusada' then array['reenviar']
+      when 'a_fazer' then array['iniciar']
+      when 'em_andamento' then array['finalizar', 'voltar_a_fazer']
+      when 'revisao' then array['aprovar_entrega', 'devolver']
+      when 'concluido' then array['reabrir']
+    end;
+  end if;
+  v_gerencia := lida_interno.dirige(p_pessoa, t.area_id);
   v_revisa := p_pessoa = any (lida_interno.revisores(t));
 
   case t.status
     when 'pendente' then
-      -- só a direção de destino ou a presidência (admin não)
-      if lida_interno.tem_cargo(p_pessoa, 'presidente') or lida_interno.dirige(p_pessoa, t.area_id) then
-        return array['aprovar_pedido', 'recusar_pedido'];
-      end if;
+      if v_gerencia then return array['aprovar_pedido', 'recusar_pedido']; end if;
     when 'recusada' then
       if v_criador then return array['reenviar']; end if;
     when 'a_fazer' then
@@ -189,6 +198,16 @@ begin
   end if;
   return t;
 end $$;
+
+-- Excluir e arquivar: admin e presidência, ou quem criou (na própria área, ou enquanto é pedido).
+create or replace function lida_interno.pode_excluir(p_pessoa uuid, t public.quadro_tarefas)
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(
+    lida_interno.eh_gestor_geral(p_pessoa)
+    or (t.criador_id = p_pessoa
+        and (lida_interno.dirige(p_pessoa, t.area_id) or t.status in ('pendente', 'recusada'))),
+    false)
+$$;
 
 -- Área usada nos cartões para grupos: a que a pessoa dirige, senão a em que colabora.
 create or replace function lida_interno.area_principal(p_pessoa uuid)
@@ -436,12 +455,15 @@ begin
   v_antes := lida_interno.tarefa_para_alterar(p_tarefa);
   v_gerencia := lida_interno.eh_gestor_geral(v_eu) or lida_interno.dirige(v_eu, v_antes.area_id);
 
-  -- concluída não se edita; quem pediu edita só enquanto não foi aprovada
-  if v_antes.status = 'concluido'
+  -- concluída só admin e presidência editam; quem pediu, só enquanto não foi aprovada
+  if (v_antes.status = 'concluido' and not lida_interno.eh_gestor_geral(v_eu))
      or not (v_gerencia
              or (v_antes.criador_id is not distinct from v_eu
                  and v_antes.status in ('pendente', 'recusada'))) then
     raise exception 'Você não pode editar esta tarefa' using errcode = '42501';
+  end if;
+  if v_antes.arquivada_em is not null then
+    raise exception 'Restaure a tarefa antes de editar' using errcode = '22023';
   end if;
   if coalesce(btrim(p_titulo), '') = '' then
     raise exception 'Dê um título à tarefa' using errcode = '22023';
@@ -479,7 +501,61 @@ begin
   return t;
 end $$;
 
--- Apaga a tarefa e o histórico dela.
+-- Tira do quadro sem apagar nada. É o caminho normal; excluir é a exceção.
+create or replace function public.arquivar_tarefa(p_tarefa uuid)
+returns public.quadro_tarefas
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_eu uuid := auth.uid();
+  t public.quadro_tarefas;
+begin
+  t := lida_interno.tarefa_para_alterar(p_tarefa);
+  if not lida_interno.pode_excluir(v_eu, t) then
+    raise exception 'Você não pode arquivar esta tarefa' using errcode = '42501';
+  end if;
+  if t.arquivada_em is not null then
+    raise exception 'A tarefa já está arquivada' using errcode = '22023';
+  end if;
+
+  update public.quadro_tarefas
+  set arquivada_em = now(), arquivada_por = v_eu, updated_at = now()
+  where id = t.id
+  returning * into t;
+
+  insert into public.quadro_tarefas_historico
+    (tarefa_id, autor_id, acao, status_anterior, status_novo, responsavel_id)
+  values (t.id, v_eu, 'arquivar', t.status, t.status, t.responsavel_id);
+  return t;
+end $$;
+
+-- Volta ao quadro na mesma coluna em que estava.
+create or replace function public.restaurar_tarefa(p_tarefa uuid)
+returns public.quadro_tarefas
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_eu uuid := auth.uid();
+  t public.quadro_tarefas;
+begin
+  t := lida_interno.tarefa_para_alterar(p_tarefa);
+  if not lida_interno.pode_excluir(v_eu, t) then
+    raise exception 'Você não pode restaurar esta tarefa' using errcode = '42501';
+  end if;
+  if t.arquivada_em is null then
+    raise exception 'A tarefa não está arquivada' using errcode = '22023';
+  end if;
+
+  update public.quadro_tarefas
+  set arquivada_em = null, arquivada_por = null, updated_at = now()
+  where id = t.id
+  returning * into t;
+
+  insert into public.quadro_tarefas_historico
+    (tarefa_id, autor_id, acao, status_anterior, status_novo, responsavel_id)
+  values (t.id, v_eu, 'restaurar', t.status, t.status, t.responsavel_id);
+  return t;
+end $$;
+
+-- Apaga a tarefa e o histórico dela, sem volta.
 create or replace function public.excluir_tarefa(p_tarefa uuid)
 returns void language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -487,9 +563,7 @@ declare
   t public.quadro_tarefas;
 begin
   t := lida_interno.tarefa_para_alterar(p_tarefa);
-  if not (lida_interno.eh_gestor_geral(v_eu)
-          or (t.criador_id is not distinct from v_eu
-              and (lida_interno.dirige(v_eu, t.area_id) or t.status in ('pendente', 'recusada')))) then
+  if not lida_interno.pode_excluir(v_eu, t) then
     raise exception 'Você não pode excluir esta tarefa' using errcode = '42501';
   end if;
   delete from public.quadro_tarefas where id = t.id;
@@ -506,12 +580,16 @@ revoke all on function
   public.criar_tarefas(text, text, text, uuid, text, date, text, boolean),
   public.mover_tarefa(uuid, text, uuid, text),
   public.editar_tarefa(uuid, text, text, date, text, uuid),
+  public.arquivar_tarefa(uuid),
+  public.restaurar_tarefa(uuid),
   public.excluir_tarefa(uuid)
   from public, anon;
 grant execute on function
   public.criar_tarefas(text, text, text, uuid, text, date, text, boolean),
   public.mover_tarefa(uuid, text, uuid, text),
   public.editar_tarefa(uuid, text, text, date, text, uuid),
+  public.arquivar_tarefa(uuid),
+  public.restaurar_tarefa(uuid),
   public.excluir_tarefa(uuid)
   to authenticated;
 
