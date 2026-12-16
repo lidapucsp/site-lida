@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { parseISO } from "date-fns";
 import Layout from "@/components/layout/Layout";
 import PageHero from "@/components/layout/PageHero";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,7 @@ const Publicacoes = () => {
               <p className="text-center text-muted-foreground py-10">Nenhuma publicação encontrada.</p>
             ) : (
               publicacoes.map((p) => {
-                const dataFormatada = new Date(p.data_publicacao).toLocaleDateString('pt-BR', { 
+                const dataFormatada = parseISO(p.data_publicacao).toLocaleDateString('pt-BR', { 
                   year: 'numeric', 
                   month: '2-digit' 
                 });
