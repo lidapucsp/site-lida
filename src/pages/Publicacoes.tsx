@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { parseISO } from "date-fns";
 import Layout from "@/components/layout/Layout";
 import PageHero from "@/components/layout/PageHero";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,7 @@ const Publicacoes = () => {
               <p className="text-center text-muted-foreground py-10">Nenhuma publicação encontrada.</p>
             ) : (
               publicacoes.map((p) => {
-                const dataFormatada = new Date(p.data_publicacao).toLocaleDateString('pt-BR', { 
+                const dataFormatada = parseISO(p.data_publicacao).toLocaleDateString('pt-BR', { 
                   year: 'numeric', 
                   month: '2-digit' 
                 });
@@ -80,9 +81,11 @@ const Publicacoes = () => {
                           </a>
                         </Button>
                       )}
-                      <Button variant="ghost" size="sm" onClick={() => setShowCitacao(showCitacao === p.id ? null : p.id)}>
-                        Citação sugerida
-                      </Button>
+                      {p.citacao?.trim() && (
+                        <Button variant="ghost" size="sm" onClick={() => setShowCitacao(showCitacao === p.id ? null : p.id)}>
+                          Citação sugerida
+                        </Button>
+                      )}
                     </div>
                     {showCitacao === p.id && (
                       <div className="mt-3 p-4 bg-cream border-l-4 border-gold rounded-md text-xs text-muted-foreground font-mono">

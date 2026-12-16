@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { parseISO } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Scale, Brain, BookOpen, Calendar, Users, ArrowRight, FileText, Lightbulb, ShieldCheck, Cpu, Gavel, Database, Zap, Target, Award, Loader2, Instagram } from "lucide-react";
 import Layout from "@/components/layout/Layout";
@@ -238,7 +239,7 @@ const Index = () => {
         ) : (
           <div className="grid md:grid-cols-2 gap-8">
             {eventos.slice(0, 2).map((e, idx) => {
-              const dataFormatada = new Date(e.data_evento).toLocaleDateString('pt-BR', { 
+              const dataFormatada = parseISO(e.data_evento).toLocaleDateString('pt-BR', { 
                 day: '2-digit', 
                 month: 'short', 
                 year: 'numeric' 
