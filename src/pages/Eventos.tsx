@@ -9,13 +9,18 @@ import type { Database } from "@/types/database";
 type Evento = Database["public"]["Tables"]["eventos"]["Row"];
 
 const rotuloParticipacao = {
+  organizador: "Organizado pelo LIDA",
   participante: "Participação do LIDA",
   parceiro: "Parceria do LIDA",
 };
 
 const SeloParticipacao = ({ evento }: { evento: Evento }) =>
   evento.participacao_lida ? (
-    <span className="text-xs font-bold text-cream bg-navy px-2.5 py-1 rounded-full">
+    <span
+      className={`text-xs font-bold px-2.5 py-1 rounded-full ${
+        evento.participacao_lida === "organizador" ? "text-navy bg-gold" : "text-cream bg-navy"
+      }`}
+    >
       {rotuloParticipacao[evento.participacao_lida]}
     </span>
   ) : null;
@@ -108,7 +113,7 @@ const Eventos = () => {
           {temDestaque && (
             <section className="section-padding bg-white">
               <div className="container mx-auto max-w-4xl">
-                <Titulo eyebrow="Participação e parcerias" titulo="Com o LIDA" />
+                <Titulo eyebrow="Em destaque" titulo="Com o LIDA" />
                 <div className="space-y-5 reveal-grid">
                   {doLida.map((e) =>
                     e.status === 'realizado'

@@ -20,6 +20,12 @@ type Evento = Database['public']['Tables']['eventos']['Row']
 type EventoInsert = Database['public']['Tables']['eventos']['Insert']
 type Participacao = NonNullable<Evento['participacao_lida']>
 
+const seloParticipacao: Record<Participacao, string> = {
+  organizador: 'Organizado',
+  participante: 'Participou',
+  parceiro: 'Parceiro',
+}
+
 export function AdminEventos() {
   const { eventos, loading, error, refetch } = useEventos({ status: 'todos' })
   const { toast } = useToast()
@@ -140,9 +146,14 @@ export function AdminEventos() {
       refetch()
     } catch (error) {
       console.error('Erro ao salvar evento:', error)
+      // 23514 = o banco recusou o valor: falta aplicar a migration do SITE-08
+      const falhaOrganizador =
+        formData.participacao_lida === 'organizador' && (error as { code?: string }).code === '23514'
       toast({
-        title: 'Erro',
-        description: error instanceof Error ? error.message : 'Não foi possível salvar as alterações.',
+        title: falhaOrganizador ? 'Opção ainda indisponível' : 'Erro',
+        description: falhaOrganizador
+          ? '"Organizado pelo LIDA" depende de uma atualização do banco (SITE-08). Nada foi salvo: escolha outra opção por enquanto.'
+          : error instanceof Error ? error.message : 'Não foi possível salvar as alterações.',
         variant: 'destructive',
       })
     } finally {
@@ -354,6 +365,7 @@ export function AdminEventos() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="geral">Evento geral (sem destaque)</SelectItem>
+                      <SelectItem value="organizador">Organizado pelo LIDA</SelectItem>
                       <SelectItem value="participante">O LIDA participou</SelectItem>
                       <SelectItem value="parceiro">O LIDA foi parceiro</SelectItem>
                     </SelectContent>
@@ -361,7 +373,7 @@ export function AdminEventos() {
                   <p className="text-xs text-muted-foreground">
                     {temParticipacao === false
                       ? 'Disponível depois de aplicar a atualização do banco (SITE-06).'
-                      : 'Eventos com participação ou parceria aparecem em destaque na página pública.'}
+                      : 'Eventos organizados pelo LIDA, com participação ou parceria aparecem em destaque na página pública.'}
                   </p>
                 </div>
 
@@ -456,7 +468,7 @@ export function AdminEventos() {
                     {evento.titulo}
                     {evento.participacao_lida && (
                       <Badge className="ml-2 bg-gold/15 text-gold-dark">
-                        {evento.participacao_lida === 'parceiro' ? 'Parceiro' : 'Participou'}
+                        {seloParticipacao[evento.participacao_lida]}
                       </Badge>
                     )}
                   </TableCell>
