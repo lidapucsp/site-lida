@@ -1326,7 +1326,7 @@ export interface Database {
           prazo: string | null
           prioridade: PrioridadeTarefa
           status: StatusTarefa
-          area_id: AreaId
+          area_id: AreaId | null // vazia = tarefa da presidência
           responsavel_id: string | null
           criador_id: string | null
           criada_para: 'pessoa' | 'area' | 'grupo'

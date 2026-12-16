@@ -32,10 +32,16 @@ select * from (
                       and grantee in ('anon', 'authenticated') and privilege_type <> 'SELECT')
   union all
   select 5, 'cargos: só admin e presidência alteram; o de admin, só admin',
-    (select count(*) = 1 from pg_policies where schemaname = 'public'
-     and tablename = 'pessoas_cargos' and cmd <> 'SELECT'
-     and qual like '%pode_gerenciar_cargos%' and qual like '%pode_gerenciar_admin%'
-     and with_check like '%pode_gerenciar_cargos%' and with_check like '%pode_gerenciar_admin%')
+    -- uma única regra de escrita: qualquer outra (como a antiga) abriria o cargo de admin
+    (select count(*) = 1
+       and coalesce(bool_and(
+             qual like '%pode_gerenciar_cargos%' and qual like '%pode_gerenciar_admin%'
+             and with_check like '%pode_gerenciar_cargos%'
+             and with_check like '%pode_gerenciar_admin%'), false)
+     from pg_policies where schemaname = 'public'
+       and tablename = 'pessoas_cargos' and cmd <> 'SELECT')
+    and not exists (select 1 from pg_policies where schemaname = 'public'
+                    and tablename = 'pessoas_cargos' and policyname = 'Admin gerencia cargos')
   union all
   select 6, 'tarefas: a única regra é a de leitura por cargo',
     (select count(*) = 1 and bool_and(cmd = 'SELECT' and qual like '%pode_ver_tarefa%')

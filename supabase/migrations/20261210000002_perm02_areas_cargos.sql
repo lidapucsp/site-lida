@@ -147,6 +147,8 @@ create policy "Ver cargos" on public.pessoas_cargos
 
 -- A presidência distribui cargos, menos o de admin: "using" vale para a linha
 -- como está e "with check" para como ficaria.
+-- regra de uma versão anterior deste arquivo: se ficar, a presidência consegue se dar admin
+drop policy if exists "Admin gerencia cargos" on public.pessoas_cargos;
 drop policy if exists "Admin e presidência gerenciam cargos" on public.pessoas_cargos;
 create policy "Admin e presidência gerenciam cargos" on public.pessoas_cargos
   for all to authenticated
