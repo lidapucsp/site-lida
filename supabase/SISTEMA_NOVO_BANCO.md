@@ -135,3 +135,14 @@ Fazer só depois que a tela nova estiver no ar, num script próprio, revisado an
 ## Próximo passo já preparado
 
 "Quem edita o conteúdo do site" (eventos por Marketing etc.) pode usar a função `lida_interno.da_area(auth.uid(), 'marketing')` em novas regras, somada a admin e presidente. Será preciso liberar o `execute` dela para `authenticated`.
+
+## Telas
+
+| Rota | Quem usa |
+|---|---|
+| `/quadro` | Quem tem cargo. Link "Tarefas" na Área de Membros e no Painel Admin. |
+| `/quadro/pessoas` | Admin, presidência e, na transição, admin do painel (`is_admin`). |
+
+As regras que a tela usa para mostrar botões e explicar recusas estão em
+`src/lib/permissoesTarefas.ts`. Elas repetem as do banco: **mudou uma função ou regra aqui,
+mude lá também**. Quem decide continua sendo o banco. O acesso aos dados fica em `src/lib/quadro.ts`.

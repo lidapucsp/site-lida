@@ -1,0 +1,38 @@
+import { Link } from 'react-router-dom'
+import { KanbanSquare, UserCog } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useCargos } from '@/hooks/useCargos'
+import { podeGerenciarCargos } from '@/lib/quadro'
+
+interface Props {
+  userId: string | undefined
+  /** `profiles.is_admin` */
+  adminDoPainel: boolean
+}
+
+/** Links do sistema novo nos cabeçalhos escuros. Quem não tem cargo não vê nada. */
+export function AtalhosInternos({ userId, adminDoPainel }: Props) {
+  const { cargos, loading } = useCargos(userId)
+  if (loading) return null
+
+  return (
+    <>
+      {cargos.length > 0 && (
+        <Button asChild variant="ghost" size="sm" className="text-cream hover:bg-gold/20 hover:text-gold">
+          <Link to="/quadro">
+            <KanbanSquare className="w-4 h-4 mr-2" />
+            Tarefas
+          </Link>
+        </Button>
+      )}
+      {podeGerenciarCargos(adminDoPainel, cargos) && (
+        <Button asChild variant="ghost" size="sm" className="text-cream hover:bg-gold/20 hover:text-gold">
+          <Link to="/quadro/pessoas">
+            <UserCog className="w-4 h-4 mr-2" />
+            Pessoas e cargos
+          </Link>
+        </Button>
+      )}
+    </>
+  )
+}
