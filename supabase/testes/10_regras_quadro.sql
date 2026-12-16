@@ -308,7 +308,7 @@ select teste.ok((select count(*) from public.criar_tarefas('Pres', 'presidente')
 select teste.como('admin');
 select teste.ok((select count(*) from public.criar_tarefas('Admin direto', 'area', 'administrativo', p_pedir_aprovacao => true)) = 2,
   'admin cria sempre direto');
-select teste.ok((select area_id from public.criar_tarefas('Admin pres', 'presidente')) = 'marketing', 'cartão da presidente vai para a área que dirige');
+select teste.ok((select area_id is null from public.criar_tarefas('Admin pres', 'presidente')), 'cartão só para a presidente não é de área nenhuma');
 
 -- presidente também diretora, em tarefa de grupo para ela: ninguém revisa a si mesmo
 select teste.como('admin');
@@ -468,6 +468,38 @@ select set_config('teste.ped2', (select id from public.criar_tarefas('Pedido arq
 select teste.ok((public.arquivar_tarefa(current_setting('teste.ped2')::uuid)).arquivada_em is not null, 'quem pediu arquiva pendente');
 select public.restaurar_tarefa(current_setting('teste.ped2')::uuid);
 select teste.nega($$ select public.arquivar_tarefa(current_setting('teste.pedido')::uuid) $$, 'quem pediu não arquiva depois de aprovado');
+
+-- ------------------------------------------------------------
+-- Tarefa da presidência: nenhuma direção vê nem mexe, tenha ela área ou não
+-- ------------------------------------------------------------
+reset role;
+delete from public.pessoas_cargos where pessoa_id = teste.id('giovanna') and cargo = 'diretor';
+set role authenticated;
+select teste.como('admin');
+select set_config('teste.so_pres', (select id from public.criar_tarefas('So pres', 'presidente'))::text, false);
+select set_config('teste.pres_todos', (select id from public.criar_tarefas('Geral sem area', 'todos')
+  where responsavel_id = teste.id('giovanna'))::text, false);
+select teste.ok((select bool_and(area_id is null) from public.quadro_tarefas
+  where id in (current_setting('teste.so_pres')::uuid, current_setting('teste.pres_todos')::uuid)),
+  'presidente sem área: nada cai em Tecnologia');
+select teste.como('dir_tec');
+select teste.ok(teste.vejo('So pres') = 0, 'direção de Tecnologia não vê');
+select teste.nega($$ select public.mover_tarefa(current_setting('teste.so_pres')::uuid, 'iniciar') $$, 'nem move');
+select teste.nega($$ select public.editar_tarefa(current_setting('teste.so_pres')::uuid, 'x', '', null, 'media') $$, 'nem edita');
+select teste.nega($$ select public.arquivar_tarefa(current_setting('teste.so_pres')::uuid) $$, 'nem arquiva');
+select teste.nega($$ select public.excluir_tarefa(current_setting('teste.so_pres')::uuid) $$, 'nem exclui');
+select teste.como('admin');
+select teste.nega($$ select public.editar_tarefa(current_setting('teste.so_pres')::uuid, 'So pres', '', null, 'media', teste.id('dir_tec')) $$,
+  'tarefa da presidência só passa para outra presidente');
+select teste.ok((public.editar_tarefa(current_setting('teste.so_pres')::uuid, 'So pres', 'ok', null, 'alta')).prioridade = 'alta', 'admin edita');
+select teste.como('giovanna');
+select public.mover_tarefa(current_setting('teste.so_pres')::uuid, 'iniciar');
+select teste.ok((public.mover_tarefa(current_setting('teste.so_pres')::uuid, 'finalizar')).status = 'revisao', 'presidente faz a dela');
+select teste.como('admin');
+select teste.ok((public.mover_tarefa(current_setting('teste.so_pres')::uuid, 'aprovar_entrega')).status = 'concluido', 'quem criou aprova');
+reset role;
+insert into public.pessoas_cargos (pessoa_id, cargo, area_id) values (teste.id('giovanna'), 'diretor', 'marketing');
+set role authenticated;
 
 -- ------------------------------------------------------------
 -- Duas áreas, perda de cargo e conta removida

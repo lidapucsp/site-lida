@@ -39,6 +39,15 @@ CONFIRMA="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/perm-02-confirmar.sql")"
 echo "$CONFIRMA"
 if echo "$CONFIRMA" | grep -qv '| t$'; then echo "Confirmação falhou"; exit 1; fi
 
+echo "== Sobra da versão antiga: a confirmação acusa e reaplicar resolve"
+sql -c 'create policy "Admin gerencia cargos" on public.pessoas_cargos for all to authenticated using (true)'
+sql -t -A -F ' | ' -f "$RAIZ/auditoria/perm-02-confirmar.sql" | grep -q '^5 | .*| f$' \
+  || { echo "A confirmação não acusou a regra antiga"; exit 1; }
+sql -f "$RAIZ/migrations/$M2" >/dev/null
+RESTO="$(sql -t -A -c "select count(*) from pg_policies where policyname = 'Admin gerencia cargos'")"
+if [ "$RESTO" != "0" ]; then echo "A regra antiga continuou"; exit 1; fi
+echo "ok"
+
 echo "== Reversão e reaplicação"
 sql -f "$RAIZ/reversao/$M3" >/dev/null
 sql -f "$RAIZ/reversao/$M2" >/dev/null

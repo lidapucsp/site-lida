@@ -30,8 +30,9 @@ create table if not exists public.quadro_tarefas (
   prioridade text not null default 'media' check (prioridade in ('baixa', 'media', 'alta')),
   status text not null
     check (status in ('pendente', 'recusada', 'a_fazer', 'em_andamento', 'revisao', 'concluido')),
-  -- área dona da tarefa (a de destino, no caso de pedido)
-  area_id text not null references public.areas (id),
+  -- área dona da tarefa (a de destino, no caso de pedido).
+  -- Vazia = tarefa da presidência: nenhuma direção vê nem mexe.
+  area_id text references public.areas (id),
   -- vazio enquanto um pedido para a área não foi aprovado (ou se a conta foi removida)
   responsavel_id uuid references public.profiles (id) on delete set null,
   criador_id uuid references public.profiles (id) on delete set null,
@@ -48,6 +49,12 @@ create table if not exists public.quadro_tarefas (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- para quem aplicou uma versão anterior deste arquivo
+alter table public.quadro_tarefas alter column area_id drop not null;
+alter table public.quadro_tarefas add column if not exists arquivada_em timestamptz;
+alter table public.quadro_tarefas add column if not exists arquivada_por uuid
+  references public.profiles (id) on delete set null;
 
 comment on table public.quadro_tarefas is
   'Quadro de tarefas do sistema novo. Escrita só pelas funções (criar_tarefas, mover_tarefa...)';
@@ -210,13 +217,12 @@ returns boolean language sql stable security definer set search_path = public, p
 $$;
 
 -- Área usada nos cartões para grupos: a que a pessoa dirige, senão a em que colabora.
+-- Sem nenhuma (presidente sem área), fica vazia.
 create or replace function lida_interno.area_principal(p_pessoa uuid)
 returns text language sql stable security definer set search_path = public, pg_temp as $$
-  select coalesce(
-    (select c.area_id from public.pessoas_cargos c join public.areas a on a.id = c.area_id
-     where c.pessoa_id = p_pessoa
-     order by (c.cargo = 'diretor') desc, a.ordem limit 1),
-    'tecnologia')
+  select c.area_id from public.pessoas_cargos c join public.areas a on a.id = c.area_id
+  where c.pessoa_id = p_pessoa
+  order by (c.cargo = 'diretor') desc, a.ordem limit 1
 $$;
 
 -- ============================================================
@@ -317,7 +323,8 @@ begin
     select p_pessoa as pessoa_id, p_area as area_id
      where p_destino = 'pessoa'
     union all
-    select c.pessoa_id, lida_interno.area_principal(c.pessoa_id)
+    -- só para a presidente: sem área, para nenhuma direção mexer
+    select c.pessoa_id, null::text
       from public.pessoas_cargos c
      where p_destino = 'presidente' and c.cargo = 'presidente'
     union all
@@ -473,7 +480,12 @@ begin
   v_status := v_antes.status;
   if v_responsavel is distinct from v_antes.responsavel_id then
     -- quem pediu para outra área não escolhe o responsável de lá
-    if not v_gerencia or not lida_interno.da_area(v_responsavel, v_antes.area_id) then
+    if not v_gerencia
+       or not (case when v_antes.area_id is null
+                   -- tarefa da presidência só passa para outra presidente
+                   then lida_interno.tem_cargo(v_responsavel, 'presidente')
+                   else lida_interno.da_area(v_responsavel, v_antes.area_id)
+              end) then
       raise exception 'Você não pode trocar o responsável por essa pessoa' using errcode = '42501';
     end if;
     -- a entrega em revisão era de outra pessoa

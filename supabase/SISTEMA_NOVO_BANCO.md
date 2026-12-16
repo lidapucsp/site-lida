@@ -38,6 +38,9 @@ Exemplo: a presidente que também dirige o Marketing tem duas linhas.
 
 Quem pede a outra área **não** reabre a tarefa depois de concluída lá.
 
+**Tarefa "só para a presidente" não tem área** (`area_id` vazio): só presidência e admin mexem, e nenhuma direção a vê.
+O mesmo vale para o cartão de grupo de uma presidente sem área. **Na tela:** filtrando por área ela não aparece, então "minha área" deve incluir também as tarefas atribuídas à própria pessoa.
+
 ## Arquivar e excluir
 
 - **Arquivar** é o caminho normal: a tarefa sai do quadro (`arquivada_em` preenchido) e o histórico fica. Arquivada não anda nem é editada.
