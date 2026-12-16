@@ -48,31 +48,41 @@ serve(async (req) => {
       )
     }
 
-    // Buscar todos os usuários usando Auth Admin API
-    const usersResponse = await fetch(
-      `${SUPABASE_URL}/auth/v1/admin/users`,
-      {
-        headers: {
-          'apikey': SUPABASE_SERVICE_ROLE_KEY,
-          'Authorization': `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
-        }
-      }
-    )
+    // Buscar todos os usuários usando Auth Admin API. A API é paginada (50 por
+    // padrão): pede página por página até vir uma vazia
+    const emails: string[] = []
 
-    if (!usersResponse.ok) {
-      return new Response(
-        JSON.stringify({ success: false, error: 'Failed to fetch users' }),
+    for (let page = 1; ; page++) {
+      const usersResponse = await fetch(
+        `${SUPABASE_URL}/auth/v1/admin/users?page=${page}&per_page=1000`,
         {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          status: 500
+          headers: {
+            'apikey': SUPABASE_SERVICE_ROLE_KEY,
+            'Authorization': `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
+          }
         }
       )
-    }
 
-    const usersData = await usersResponse.json()
-    const emails = usersData.users
-      .map((user: any) => user.email)
-      .filter((email: string | null) => email) as string[]
+      // Falha em qualquer página cancela tudo, para não enviar só para parte da lista
+      if (!usersResponse.ok) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'Failed to fetch users' }),
+          {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            status: 500
+          }
+        )
+      }
+
+      const { users } = await usersResponse.json()
+      if (users.length === 0) break
+
+      emails.push(
+        ...users
+          .map((user: any) => user.email)
+          .filter((email: string | null) => email)
+      )
+    }
 
     if (emails.length === 0) {
       return new Response(
