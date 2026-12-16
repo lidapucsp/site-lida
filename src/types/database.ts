@@ -1334,6 +1334,8 @@ export interface Database {
           motivo_recusa: string | null
           comentario_revisao: string | null
           concluida_em: string | null
+          arquivada_em: string | null
+          arquivada_por: string | null
           created_at: string
           updated_at: string
         }
@@ -1396,6 +1398,14 @@ export interface Database {
           p_prioridade: PrioridadeTarefa
           p_responsavel?: string | null
         }
+        Returns: Database['public']['Tables']['quadro_tarefas']['Row']
+      }
+      arquivar_tarefa: {
+        Args: { p_tarefa: string }
+        Returns: Database['public']['Tables']['quadro_tarefas']['Row']
+      }
+      restaurar_tarefa: {
+        Args: { p_tarefa: string }
         Returns: Database['public']['Tables']['quadro_tarefas']['Row']
       }
       excluir_tarefa: {

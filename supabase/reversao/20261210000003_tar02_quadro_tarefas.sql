@@ -8,11 +8,14 @@ drop function if exists public.criar_tarefas(text, text, text, uuid, text, date,
 drop function if exists public.mover_tarefa(uuid, text, uuid, text);
 drop function if exists public.editar_tarefa(uuid, text, text, date, text, uuid);
 drop function if exists public.excluir_tarefa(uuid);
+drop function if exists public.arquivar_tarefa(uuid);
+drop function if exists public.restaurar_tarefa(uuid);
 
 do $$
 begin
   if to_regclass('public.quadro_tarefas') is not null then
     drop function if exists lida_interno.tarefa_para_alterar(uuid);
+    drop function if exists lida_interno.pode_excluir(uuid, public.quadro_tarefas);
     drop function if exists lida_interno.acoes(uuid, public.quadro_tarefas);
     drop function if exists lida_interno.revisores(public.quadro_tarefas);
   end if;

@@ -99,6 +99,8 @@ select teste.nega($$ select * from public.areas $$, 'visitante não lê áreas')
 select teste.nega($$ select public.criar_tarefas('x', 'todos') $$, 'visitante não cria');
 select teste.nega($$ select public.mover_tarefa(gen_random_uuid(), 'iniciar') $$, 'visitante não move');
 select teste.nega($$ select public.excluir_tarefa(gen_random_uuid()) $$, 'visitante não exclui');
+select teste.nega($$ select public.arquivar_tarefa(gen_random_uuid()) $$, 'visitante não arquiva');
+select teste.nega($$ select public.restaurar_tarefa(gen_random_uuid()) $$, 'visitante não restaura');
 reset role;
 set role authenticated;
 
@@ -119,9 +121,24 @@ select teste.ok(teste.linhas($$ update public.pessoas_cargos set cargo = 'direto
 select teste.ok(teste.linhas($$ delete from public.pessoas_cargos where pessoa_id = teste.id('dir_acad') $$) = 0,
   'colaborador não tira cargo de ninguém');
 select teste.nega($$ insert into public.areas (id, nome) values ('x', 'X') $$, 'colaborador não cria área');
+-- presidência distribui cargos, menos o de admin
 select teste.como('giovanna');
-select teste.nega($$ insert into public.pessoas_cargos (pessoa_id, cargo) values (teste.id('membro'), 'presidente') $$,
-  'presidente não distribui cargos');
+select teste.ok(teste.linhas($$ insert into public.pessoas_cargos (pessoa_id, cargo, area_id) values (teste.id('membro'), 'colaborador', 'parcerias') $$) = 1,
+  'presidente dá cargo');
+select teste.ok(teste.linhas($$ update public.pessoas_cargos set cargo = 'diretor' where pessoa_id = teste.id('membro') $$) = 1,
+  'presidente muda cargo');
+select teste.nega($$ update public.pessoas_cargos set cargo = 'admin', area_id = null where pessoa_id = teste.id('membro') $$,
+  'presidente não transforma cargo em admin');
+select teste.ok(teste.linhas($$ delete from public.pessoas_cargos where pessoa_id = teste.id('membro') $$) = 1,
+  'presidente tira cargo');
+select teste.nega($$ insert into public.pessoas_cargos (pessoa_id, cargo) values (teste.id('membro'), 'admin') $$,
+  'presidente não concede admin');
+select teste.nega($$ insert into public.pessoas_cargos (pessoa_id, cargo) values (teste.id('giovanna'), 'admin') $$,
+  'nem a si mesma');
+select teste.ok(teste.linhas($$ delete from public.pessoas_cargos where cargo = 'admin' $$) = 0,
+  'presidente não remove admin');
+select teste.ok(teste.linhas($$ update public.pessoas_cargos set cargo = 'presidente' where cargo = 'admin' $$) = 0,
+  'presidente não rebaixa admin');
 select teste.como('dir_acad');
 select teste.nega($$ insert into public.pessoas_cargos (pessoa_id, cargo, area_id) values (teste.id('membro'), 'colaborador', 'academico') $$,
   'diretor não distribui cargos');
@@ -130,6 +147,10 @@ select teste.ok(teste.linhas($$ insert into public.pessoas_cargos (pessoa_id, ca
   'admin dá cargo');
 select teste.ok(teste.linhas($$ delete from public.pessoas_cargos where pessoa_id = teste.id('membro') $$) = 1,
   'admin tira cargo');
+select teste.ok(teste.linhas($$ insert into public.pessoas_cargos (pessoa_id, cargo) values (teste.id('membro'), 'admin') $$) = 1,
+  'admin concede admin');
+select teste.ok(teste.linhas($$ delete from public.pessoas_cargos where pessoa_id = teste.id('membro') $$) = 1,
+  'admin remove admin');
 select teste.como('admin_painel');
 select teste.ok(teste.linhas($$ insert into public.pessoas_cargos (pessoa_id, cargo, area_id) values (teste.id('membro'), 'colaborador', 'parcerias') $$) = 1,
   'admin do painel atual dá cargo');
@@ -232,10 +253,8 @@ select teste.nega($$ select public.mover_tarefa(current_setting('teste.resumo'):
 select teste.nega($$ select public.mover_tarefa(current_setting('teste.resumo')::uuid, 'reabrir') $$, 'nem reabre');
 select teste.nega($$ select public.editar_tarefa(current_setting('teste.resumo')::uuid, 'x', '', null, 'media') $$, 'colaborador não edita');
 select teste.nega($$ select public.excluir_tarefa(current_setting('teste.resumo')::uuid) $$, 'colaborador não exclui');
-select teste.como('giovanna');
-select teste.nega($$ select public.mover_tarefa(current_setting('teste.resumo')::uuid, 'aprovar_entrega') $$, 'presidente não aprova o que outro criou para uma pessoa');
-select teste.como('admin');
-select teste.nega($$ select public.mover_tarefa(current_setting('teste.resumo')::uuid, 'aprovar_entrega') $$, 'admin não aprova revisão alheia');
+select teste.como('dir_adm');
+select teste.nega($$ select public.mover_tarefa(current_setting('teste.resumo')::uuid, 'aprovar_entrega') $$, 'diretor de outra área não aprova');
 select teste.como('dir_acad');
 select teste.ok((public.mover_tarefa(current_setting('teste.resumo')::uuid, 'devolver', p_texto => 'Falta a fonte')).comentario_revisao = 'Falta a fonte',
   'quem criou devolve com comentário');
@@ -272,8 +291,6 @@ select set_config('teste.area_dir', teste.tarefa('Para a área', 'dir_acad')::te
 select teste.como('col_acad1');
 select public.mover_tarefa(current_setting('teste.area_col')::uuid, 'iniciar');
 select public.mover_tarefa(current_setting('teste.area_col')::uuid, 'finalizar');
-select teste.como('giovanna');
-select teste.nega($$ select public.mover_tarefa(current_setting('teste.area_col')::uuid, 'aprovar_entrega') $$, 'em tarefa de área, quem criou não aprova a do colaborador');
 select teste.como('dir_acad');
 select teste.ok((public.mover_tarefa(current_setting('teste.area_col')::uuid, 'aprovar_entrega')).status = 'concluido', 'diretor da área aprova');
 
@@ -300,9 +317,8 @@ select teste.como('giovanna');
 select set_config('teste.gio', teste.tarefa('Grupo dir', 'giovanna')::text, false);
 select public.mover_tarefa(current_setting('teste.gio')::uuid, 'iniciar');
 select public.mover_tarefa(current_setting('teste.gio')::uuid, 'finalizar');
-select teste.nega($$ select public.mover_tarefa(current_setting('teste.gio')::uuid, 'aprovar_entrega') $$, 'presidente não aprova a própria entrega');
-select teste.como('admin');
-select teste.ok((public.mover_tarefa(current_setting('teste.gio')::uuid, 'aprovar_entrega')).status = 'concluido', 'aí revisa quem criou');
+select teste.ok(teste.status(current_setting('teste.gio')::uuid) = 'revisao', 'entrega da presidente também passa por revisão');
+select teste.ok((public.mover_tarefa(current_setting('teste.gio')::uuid, 'aprovar_entrega')).status = 'concluido', 'presidente pode aprovar qualquer uma');
 
 -- ------------------------------------------------------------
 -- Pedido para outra área
@@ -318,8 +334,6 @@ select teste.como('col_adm');
 select teste.ok(teste.vejo('Pedido') = 0, 'colaborador de destino não vê pendente');
 select teste.como('dir_tec');
 select teste.ok(teste.vejo('Pedido') = 0, 'diretor de fora não vê o pedido');
-select teste.como('admin');
-select teste.nega($$ select public.mover_tarefa(current_setting('teste.pedido')::uuid, 'aprovar_pedido', teste.id('col_adm')) $$, 'admin não aprova pedido');
 select teste.como('dir_adm');
 select teste.nega($$ select public.mover_tarefa(current_setting('teste.pedido')::uuid, 'aprovar_pedido') $$, 'aprovar exige responsável', '22023');
 select teste.nega($$ select public.mover_tarefa(current_setting('teste.pedido')::uuid, 'aprovar_pedido', teste.id('col_acad1')) $$, 'responsável tem de ser da área', '22023');
@@ -388,6 +402,72 @@ select teste.ok(teste.vejo('Troca') = 0, 'quem criou, na própria área, exclui'
 select teste.como('admin');
 select public.excluir_tarefa(teste.tarefa('Pres direto'));
 select teste.ok(teste.vejo('Pres direto') = 0, 'admin exclui qualquer uma');
+
+-- ------------------------------------------------------------
+-- Admin e presidência podem tudo, em tarefa de qualquer pessoa
+-- ------------------------------------------------------------
+create function pg_temp.volta_completa(p_quem text) returns void language plpgsql as $$
+declare v uuid;
+begin
+  perform teste.como('dir_acad');
+  select id into v from public.criar_tarefas('Poder ' || p_quem, 'pessoa', 'academico', teste.id('col_acad2'));
+  perform teste.como(p_quem);
+  perform teste.ok((public.mover_tarefa(v, 'iniciar')).status = 'em_andamento', p_quem || ' inicia a de outro');
+  perform teste.ok((public.mover_tarefa(v, 'voltar_a_fazer')).status = 'a_fazer', p_quem || ' volta para A fazer');
+  perform public.mover_tarefa(v, 'iniciar');
+  perform teste.ok((public.mover_tarefa(v, 'finalizar')).status = 'revisao', p_quem || ' envia para revisão');
+  perform teste.ok((public.mover_tarefa(v, 'devolver', p_texto => 'ajuste')).status = 'em_andamento', p_quem || ' devolve');
+  perform public.mover_tarefa(v, 'finalizar');
+  perform teste.ok((public.mover_tarefa(v, 'aprovar_entrega')).status = 'concluido', p_quem || ' aprova revisão alheia');
+  perform teste.ok((public.editar_tarefa(v, 'Poder ' || p_quem, 'corrigida', null, 'baixa')).status = 'concluido', p_quem || ' edita concluída');
+  perform teste.ok((public.mover_tarefa(v, 'reabrir')).status = 'em_andamento', p_quem || ' reabre');
+
+  perform teste.como('dir_acad');
+  select id into v from public.criar_tarefas('Poder pedido ' || p_quem, 'area', 'administrativo');
+  perform teste.como(p_quem);
+  perform teste.ok((public.mover_tarefa(v, 'recusar_pedido', p_texto => 'agora não')).status = 'recusada', p_quem || ' recusa pedido');
+  perform teste.ok((public.mover_tarefa(v, 'reenviar')).status = 'pendente', p_quem || ' reenvia');
+  perform teste.ok((public.mover_tarefa(v, 'aprovar_pedido', teste.id('col_adm'))).status = 'a_fazer', p_quem || ' aprova pedido');
+end $$;
+select pg_temp.volta_completa('admin');
+select pg_temp.volta_completa('giovanna');
+
+-- ------------------------------------------------------------
+-- Arquivar e restaurar (mesma permissão de excluir)
+-- ------------------------------------------------------------
+select teste.como('dir_acad');
+select set_config('teste.arq', (select id from public.criar_tarefas('Arquivo', 'pessoa', 'academico', teste.id('col_acad1')))::text, false);
+select teste.como('col_acad1');
+select public.mover_tarefa(current_setting('teste.arq')::uuid, 'iniciar');
+select teste.nega($$ select public.arquivar_tarefa(current_setting('teste.arq')::uuid) $$, 'colaborador não arquiva');
+select teste.nega($$ update public.quadro_tarefas set arquivada_em = now() $$, 'nem direto na tabela');
+select teste.como('dir_adm');
+select teste.nega($$ select public.arquivar_tarefa(current_setting('teste.arq')::uuid) $$, 'diretor de fora não arquiva');
+select teste.como('dir_acad');
+select teste.nega($$ select public.restaurar_tarefa(current_setting('teste.arq')::uuid) $$, 'não restaura o que não está arquivado', '22023');
+select teste.ok((public.arquivar_tarefa(current_setting('teste.arq')::uuid)).arquivada_por = teste.id('dir_acad'), 'quem criou arquiva');
+select teste.nega($$ select public.arquivar_tarefa(current_setting('teste.arq')::uuid) $$, 'não arquiva duas vezes', '22023');
+select teste.nega($$ select public.editar_tarefa(current_setting('teste.arq')::uuid, 'x', '', null, 'media') $$, 'arquivada não se edita', '22023');
+select teste.como('col_acad1');
+select teste.nega($$ select public.mover_tarefa(current_setting('teste.arq')::uuid, 'finalizar') $$, 'arquivada não anda');
+select teste.nega($$ select public.restaurar_tarefa(current_setting('teste.arq')::uuid) $$, 'colaborador não restaura');
+select teste.como('giovanna');
+select teste.nega($$ select public.mover_tarefa(current_setting('teste.arq')::uuid, 'voltar_a_fazer') $$, 'nem a presidência move arquivada');
+select teste.como('dir_acad');
+select teste.ok((public.restaurar_tarefa(current_setting('teste.arq')::uuid)).status = 'em_andamento', 'restaura na mesma coluna');
+select teste.ok((select array_agg(acao order by id) from public.quadro_tarefas_historico
+  where tarefa_id = current_setting('teste.arq')::uuid) = array['criar', 'iniciar', 'arquivar', 'restaurar'], 'histórico preservado');
+select teste.como('admin');
+select public.arquivar_tarefa(current_setting('teste.arq')::uuid);
+select public.excluir_tarefa(current_setting('teste.arq')::uuid);
+select teste.ok(teste.vejo('Arquivo') = 0, 'arquivada também pode ser excluída');
+
+-- quem pediu arquiva o pedido pendente, mas não o que já foi aprovado
+select teste.como('dir_acad');
+select set_config('teste.ped2', (select id from public.criar_tarefas('Pedido arquivo', 'area', 'administrativo'))::text, false);
+select teste.ok((public.arquivar_tarefa(current_setting('teste.ped2')::uuid)).arquivada_em is not null, 'quem pediu arquiva pendente');
+select public.restaurar_tarefa(current_setting('teste.ped2')::uuid);
+select teste.nega($$ select public.arquivar_tarefa(current_setting('teste.pedido')::uuid) $$, 'quem pediu não arquiva depois de aprovado');
 
 -- ------------------------------------------------------------
 -- Duas áreas, perda de cargo e conta removida

@@ -46,7 +46,8 @@ SOBRAS="$(sql -t -A -c "select count(*) from pg_class c join pg_namespace n on n
   where n.nspname = 'lida_interno'
      or c.relname in ('areas', 'pessoas_cargos', 'quadro_tarefas', 'quadro_tarefas_historico')")"
 FUNCOES="$(sql -t -A -c "select count(*) from pg_proc
-  where proname in ('criar_tarefas', 'mover_tarefa', 'editar_tarefa', 'excluir_tarefa')")"
+  where proname in ('criar_tarefas', 'mover_tarefa', 'editar_tarefa',
+    'arquivar_tarefa', 'restaurar_tarefa', 'excluir_tarefa')")"
 if [ "$SOBRAS$FUNCOES" != "00" ]; then echo "A reversão deixou sobras: $SOBRAS $FUNCOES"; exit 1; fi
 sql -f "$RAIZ/migrations/$M2" >/dev/null
 sql -f "$RAIZ/migrations/$M3" >/dev/null
