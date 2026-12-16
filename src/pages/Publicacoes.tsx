@@ -81,9 +81,11 @@ const Publicacoes = () => {
                           </a>
                         </Button>
                       )}
-                      <Button variant="ghost" size="sm" onClick={() => setShowCitacao(showCitacao === p.id ? null : p.id)}>
-                        Citação sugerida
-                      </Button>
+                      {p.citacao?.trim() && (
+                        <Button variant="ghost" size="sm" onClick={() => setShowCitacao(showCitacao === p.id ? null : p.id)}>
+                          Citação sugerida
+                        </Button>
+                      )}
                     </div>
                     {showCitacao === p.id && (
                       <div className="mt-3 p-4 bg-cream border-l-4 border-gold rounded-md text-xs text-muted-foreground font-mono">
