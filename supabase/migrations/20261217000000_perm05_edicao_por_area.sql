@@ -88,6 +88,9 @@ grant execute on function lida_interno.edita_conteudo(text), lida_interno.apaga_
 -- As regras atuais (admin, leitura pública) seguem valendo.
 -- ============================================================
 
+-- a versão anterior chamou esta regra com espaços (e não com underscore): ela deixava o colaborador apagar
+drop policy if exists "Área edita processos seletivos" on public.processos_seletivos;
+
 do $$
 declare r record;
 begin

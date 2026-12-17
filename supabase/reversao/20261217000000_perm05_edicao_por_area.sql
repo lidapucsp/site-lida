@@ -32,6 +32,7 @@ begin
   end loop;
 end $$;
 
+drop policy if exists "Área edita processos seletivos" on public.processos_seletivos;
 drop policy if exists "Admin e presidência editam eixos" on public.eixos;
 drop policy if exists "Presidência edita perfis" on public.profiles;
 
