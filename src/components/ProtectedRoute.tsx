@@ -1,16 +1,21 @@
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
+import { useCargos } from '@/hooks/useCargos'
+import { podeEntrarNoPainel } from '@/lib/permissoesConteudo'
 import { Loader2 } from 'lucide-react'
 
 interface ProtectedRouteProps {
   children: React.ReactNode
   requireAdmin?: boolean
+  /** Painel /admin: admin do painel ou quem tem cargo de área que edita conteúdo (PERM-05) */
+  requirePainel?: boolean
 }
 
-export function ProtectedRoute({ children, requireAdmin = false }: ProtectedRouteProps) {
+export function ProtectedRoute({ children, requireAdmin = false, requirePainel = false }: ProtectedRouteProps) {
   const { user, loading, isAdmin } = useAuth()
+  const { cargos, loading: carregandoCargos } = useCargos(requirePainel ? user?.id : undefined)
 
-  if (loading) {
+  if (loading || (requirePainel && user && !isAdmin && carregandoCargos)) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-cream">
         <div className="text-center">
@@ -23,11 +28,16 @@ export function ProtectedRoute({ children, requireAdmin = false }: ProtectedRout
 
   if (!user) {
     // Redireciona para login mantendo info se é admin
-    const redirectUrl = requireAdmin ? '/login?admin=true' : '/login'
+    const redirectUrl = requireAdmin || requirePainel ? '/login?admin=true' : '/login'
     return <Navigate to={redirectUrl} replace />
   }
 
   if (requireAdmin && !isAdmin) {
+    return <Navigate to="/membros" replace />
+  }
+
+  // Só a tela: o banco recusa a gravação de quem não tem o cargo
+  if (requirePainel && !podeEntrarNoPainel(isAdmin, cargos)) {
     return <Navigate to="/membros" replace />
   }
 

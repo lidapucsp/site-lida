@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { RECURSOS } from '@/lib/recursos'
 import { useAuth } from '@/hooks/useAuth'
+import { useCargos } from '@/hooks/useCargos'
+import { podeEntrarNoPainel } from '@/lib/permissoesConteudo'
 import { AtalhosInternos } from '@/components/quadro/AtalhosInternos'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -20,6 +22,8 @@ import EcossistemaSection from '@/components/membros/EcossistemaSection'
 
 export default function AreaMembros() {
   const { user, profile, signOut } = useAuth()
+  const { cargos } = useCargos(user?.id)
+  const veOPainel = podeEntrarNoPainel(profile?.is_admin ?? false, cargos)
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('reunioes')
 
@@ -51,7 +55,7 @@ export default function AreaMembros() {
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <AtalhosInternos userId={user?.id} adminDoPainel={profile?.is_admin ?? false} />
-              {profile?.is_admin ? (
+              {veOPainel ? (
                 <Button
                   variant="hero"
                   size="sm"
@@ -59,7 +63,7 @@ export default function AreaMembros() {
                   className="shadow-lg shadow-gold/20"
                 >
                   <Shield className="w-4 h-4 mr-2" />
-                  Painel Admin
+                  {profile?.is_admin ? 'Painel Admin' : 'Painel de conteúdo'}
                 </Button>
               ) : (
                 <Button

@@ -62,7 +62,7 @@ const App = () => (
           <Route 
             path="/admin" 
             element={
-              <ProtectedRoute requireAdmin>
+              <ProtectedRoute requirePainel>
                 <Admin />
               </ProtectedRoute>
             } 
