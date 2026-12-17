@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { usePodeApagar } from '@/hooks/usePodeApagar'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -37,6 +38,7 @@ interface RelatedItem {
 }
 
 export function AdminProcessoSeletivo() {
+  const podeApagar = usePodeApagar('administrativo')
   const { toast } = useToast()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -334,13 +336,15 @@ export function AdminProcessoSeletivo() {
                       >
                         <Pencil className="w-4 h-4" />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleDeleteProcesso(processo.id)}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
+                      {podeApagar && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDeleteProcesso(processo.id)}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -586,6 +590,7 @@ export function AdminProcessoSeletivo() {
 
 // Componentes das seções (implementação simplificada - pode ser expandida)
 function InfosSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
+  const podeApagar = usePodeApagar('administrativo')
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<any>(null)
   const [form, setForm] = useState({ texto: '', ordem: items.length + 1 })
@@ -650,9 +655,11 @@ function InfosSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
                   <Button variant="ghost" size="sm" onClick={() => { setEditing(item); setForm(item); setOpen(true) }}>
                     <Pencil className="w-4 h-4" />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  {podeApagar && (
+                    <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
                 </div>
               </TableCell>
             </TableRow>
@@ -664,6 +671,7 @@ function InfosSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
 }
 
 function RequisitosSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
+  const podeApagar = usePodeApagar('administrativo')
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<any>(null)
   const [form, setForm] = useState({ titulo: '', descricao: '', ordem: items.length + 1 })
@@ -734,9 +742,11 @@ function RequisitosSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
                   <Button variant="ghost" size="sm" onClick={() => { setEditing(item); setForm(item); setOpen(true) }}>
                     <Pencil className="w-4 h-4" />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  {podeApagar && (
+                    <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
                 </div>
               </TableCell>
             </TableRow>
@@ -748,6 +758,7 @@ function RequisitosSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
 }
 
 function CronogramaSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
+  const podeApagar = usePodeApagar('administrativo')
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<any>(null)
   const [form, setForm] = useState({ etapa: '', descricao: '', data_inicio: '', ordem: items.length + 1 })
@@ -822,9 +833,11 @@ function CronogramaSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
                   <Button variant="ghost" size="sm" onClick={() => { setEditing(item); setForm(item); setOpen(true) }}>
                     <Pencil className="w-4 h-4" />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  {podeApagar && (
+                    <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
                 </div>
               </TableCell>
             </TableRow>
@@ -836,6 +849,7 @@ function CronogramaSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
 }
 
 function CompromissosSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
+  const podeApagar = usePodeApagar('administrativo')
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<any>(null)
   const [form, setForm] = useState({ descricao: '', ordem: items.length + 1 })
@@ -900,9 +914,11 @@ function CompromissosSection({ items, onAdd, onUpdate, onDelete, saving }: any) 
                   <Button variant="ghost" size="sm" onClick={() => { setEditing(item); setForm(item); setOpen(true) }}>
                     <Pencil className="w-4 h-4" />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  {podeApagar && (
+                    <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
                 </div>
               </TableCell>
             </TableRow>
@@ -914,6 +930,7 @@ function CompromissosSection({ items, onAdd, onUpdate, onDelete, saving }: any) 
 }
 
 function FAQsSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
+  const podeApagar = usePodeApagar('administrativo')
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<any>(null)
   const [form, setForm] = useState({ pergunta: '', resposta: '', ordem: items.length + 1 })
@@ -984,9 +1001,11 @@ function FAQsSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
                   <Button variant="ghost" size="sm" onClick={() => { setEditing(item); setForm(item); setOpen(true) }}>
                     <Pencil className="w-4 h-4" />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  {podeApagar && (
+                    <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
                 </div>
               </TableCell>
             </TableRow>
@@ -998,6 +1017,7 @@ function FAQsSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
 }
 
 function ResultadosSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
+  const podeApagar = usePodeApagar('administrativo')
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<any>(null)
   const [form, setForm] = useState({ titulo: '', url: '', ordem: items.length + 1 })
@@ -1068,9 +1088,11 @@ function ResultadosSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
                   <Button variant="ghost" size="sm" onClick={() => { setEditing(item); setForm(item); setOpen(true) }}>
                     <Pencil className="w-4 h-4" />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  {podeApagar && (
+                    <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
                 </div>
               </TableCell>
             </TableRow>
@@ -1082,6 +1104,7 @@ function ResultadosSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
 }
 
 function AprovadosSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
+  const podeApagar = usePodeApagar('administrativo')
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<any>(null)
   const [form, setForm] = useState({ nome: '', instituicao: '', ordem: items.length + 1 })
@@ -1152,9 +1175,11 @@ function AprovadosSection({ items, onAdd, onUpdate, onDelete, saving }: any) {
                   <Button variant="ghost" size="sm" onClick={() => { setEditing(item); setForm(item); setOpen(true) }}>
                     <Pencil className="w-4 h-4" />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  {podeApagar && (
+                    <Button variant="ghost" size="sm" onClick={() => onDelete(item.id)}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
                 </div>
               </TableCell>
             </TableRow>

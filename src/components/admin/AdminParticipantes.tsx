@@ -14,7 +14,7 @@ import type { Database } from '@/types/database'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
 
-export function AdminParticipantes() {
+export function AdminParticipantes({ podeConcederAdmin = true }: { podeConcederAdmin?: boolean }) {
   const { toast } = useToast()
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [loading, setLoading] = useState(true)
@@ -555,7 +555,8 @@ export function AdminParticipantes() {
                     >
                       <Trash2 className="w-4 h-4" />
                     </Button>
-                    <div className="flex items-center gap-2 border-l pl-2">
+                    {podeConcederAdmin && (
+<div className="flex items-center gap-2 border-l pl-2">
                       <span className="text-xs text-navy-light">Admin:</span>
                       <Switch
                         checked={profile.is_admin}
@@ -566,6 +567,7 @@ export function AdminParticipantes() {
                         <Loader2 className="w-4 h-4 animate-spin text-gold" />
                       )}
                     </div>
+)}
                   </div>
                 </TableCell>
               </TableRow>

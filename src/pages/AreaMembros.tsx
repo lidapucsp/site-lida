@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { RECURSOS } from '@/lib/recursos'
 import { useAuth } from '@/hooks/useAuth'
 import { useCargos } from '@/hooks/useCargos'
-import { podeEntrarNoPainel } from '@/lib/permissoesConteudo'
+import { podeEntrarNoPainel, temPoderTotal } from '@/lib/permissoesConteudo'
 import { AtalhosInternos } from '@/components/quadro/AtalhosInternos'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -63,7 +63,7 @@ export default function AreaMembros() {
                   className="shadow-lg shadow-gold/20"
                 >
                   <Shield className="w-4 h-4 mr-2" />
-                  {profile?.is_admin ? 'Painel Admin' : 'Painel de conteúdo'}
+                  {temPoderTotal(profile?.is_admin ?? false, cargos) ? 'Painel Admin' : 'Painel de conteúdo'}
                 </Button>
               ) : (
                 <Button

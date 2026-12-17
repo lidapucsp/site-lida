@@ -61,8 +61,9 @@ echo "ok"
 echo "== PERM-05: reversão tira só as regras novas e as de admin continuam"
 sql -f "$RAIZ/reversao/$M4" >/dev/null
 RESTO5="$(sql -t -A <<'SQL'
-select (select count(*) from pg_policies where policyname like 'Área edita %' or policyname = 'Admin e presidência editam eixos')
-  + (select count(*) from pg_proc where proname like 'edita_conteudo%')
+select (select count(*) from pg_policies where policyname like 'Área %' or policyname like 'Presidência %' or policyname = 'Admin e presidência editam eixos')
+  + (select count(*) from pg_proc where proname like 'edita_conteudo%' or proname in ('apaga_conteudo', 'eu_presidente'))
+  + (select count(*) from pg_proc where proname = 'guarda_profiles' and prosrc like '%eu_presidente%')
   + (select 1 - count(*) from pg_policies where tablename = 'eventos' and policyname = 'Admins gerenciam')
 SQL
 )"

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { usePodeApagar } from '@/hooks/usePodeApagar'
 import { useReunioes } from '@/hooks/useReunioes'
 import { useEixos } from '@/hooks/useEixos'
 import { supabase } from '@/lib/supabase'
@@ -30,6 +31,7 @@ import { format, parse } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 
 export default function AdminReunioes() {
+  const podeApagar = usePodeApagar('academico')
   const { reunioes, loading, refetch } = useReunioes({ includeInactive: true })
   const { eixos } = useEixos()
   const [dialogAberto, setDialogAberto] = useState(false)
@@ -150,13 +152,15 @@ export default function AdminReunioes() {
                         >
                           <Edit className="w-4 h-4" />
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDeletar(reuniao.id)}
-                        >
-                          <Trash2 className="w-4 h-4 text-red-500" />
-                        </Button>
+                        {podeApagar && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDeletar(reuniao.id)}
+                          >
+                            <Trash2 className="w-4 h-4 text-red-500" />
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>

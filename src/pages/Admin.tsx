@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { useCargos } from '@/hooks/useCargos'
-import { abasDoPainel, type AbaPainel } from '@/lib/permissoesConteudo'
+import { abasDoPainel, podeApagarNaArea, temPoderTotal, type AbaPainel } from '@/lib/permissoesConteudo'
+import { PodeApagarProvider } from '@/hooks/usePodeApagar'
 import { AtalhosInternos } from '@/components/quadro/AtalhosInternos'
 import { RECURSOS } from '@/lib/recursos'
 import { useEixos } from '@/hooks/useEixos'
@@ -57,6 +58,9 @@ export default function Admin() {
   const { cargos } = useCargos(user?.id)
   // Só a tela: quem decide o que cada um grava é o banco (supabase/SISTEMA_NOVO_BANCO.md)
   const abas = abasDoPainel(isAdmin, cargos)
+  // Admin e presidente fazem tudo; só o admin concede is_admin (o banco confere)
+  const poderTotal = temPoderTotal(isAdmin, cargos)
+  const podeApagar = (area: string) => podeApagarNaArea(isAdmin, cargos, area)
   const tem = (aba: AbaPainel) => abas.includes(aba)
   const { eixos } = useEixos()
   const { publicacoes } = usePublicacoes({ status: 'todos' })
@@ -193,7 +197,7 @@ export default function Admin() {
               <img src="/LIDA-logo-branco.PNG" alt="LIDA" className="h-10 w-auto object-contain hidden sm:block" />
               <div>
               <h1 className="text-lg sm:text-2xl font-display font-bold text-cream leading-tight">
-                {isAdmin ? 'Painel Administrativo' : 'Painel de conteúdo'}
+                {poderTotal ? 'Painel Administrativo' : 'Painel de conteúdo'}
               </h1>
               <p className="text-sm text-gold-light">
                 Bem-vindo(a), {profile?.full_name || profile?.username}
@@ -225,6 +229,7 @@ export default function Admin() {
       </header>
 
       <div className="container mx-auto px-4 py-8">
+        <PodeApagarProvider podeApagar={podeApagar}>
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <TabsList className="grid grid-cols-5 sm:flex w-full sm:justify-start h-auto">
             {tem('dashboard') && (
@@ -630,9 +635,9 @@ export default function Admin() {
 
           {tem('membros') && (
           <TabsContent value="membros">
-            {/* Participantes (contas) são só do admin: passam pela função manage-users */}
-            {isAdmin ? (
-              <AdminMembrosGeral />
+            {/* Participantes (contas): admin e presidente, pela função manage-users */}
+            {poderTotal ? (
+              <AdminMembrosGeral podeConcederAdmin={isAdmin} />
             ) : (
               <div className="space-y-4">
                 <p className="text-sm text-navy-light">
@@ -662,6 +667,7 @@ export default function Admin() {
           </TabsContent>
           )}
         </Tabs>
+        </PodeApagarProvider>
       </div>
     </div>
   )
