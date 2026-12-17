@@ -1294,6 +1294,8 @@ export interface Database {
         Update: Record<string, never>
         Relationships: []
       }
+      // PERM-05: diretor e colaborador de marketing, academico e administrativo editam o conteúdo da sua
+      // área (eventos, calendario, membros etc.) pelas regras "Área edita ...". Sem colunas novas.
       pessoas_cargos: {
         Row: {
           id: string

@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
+import { useCargos } from '@/hooks/useCargos'
+import { abasDoPainel, type AbaPainel } from '@/lib/permissoesConteudo'
 import { AtalhosInternos } from '@/components/quadro/AtalhosInternos'
 import { RECURSOS } from '@/lib/recursos'
 import { useEixos } from '@/hooks/useEixos'
@@ -40,6 +42,7 @@ import { AdminEixos } from '@/components/admin/AdminEixos'
 import { AdminPublicacoes } from '@/components/admin/AdminPublicacoes'
 import { AdminEventos } from '@/components/admin/AdminEventos'
 import { AdminMembrosGeral } from '@/components/admin/AdminMembrosGeral'
+import { AdminMembros } from '@/components/admin/AdminMembros'
 import AdminReunioes from '@/components/admin/AdminReunioes'
 import AdminCalendario from '@/components/admin/AdminCalendario'
 import AdminComunicados from '@/components/admin/AdminComunicados'
@@ -50,12 +53,17 @@ import { parseISO } from 'date-fns'
 
 export default function Admin() {
   const navigate = useNavigate()
-  const { user, profile, signOut } = useAuth()
+  const { user, profile, isAdmin, signOut } = useAuth()
+  const { cargos } = useCargos(user?.id)
+  // Só a tela: quem decide o que cada um grava é o banco (supabase/SISTEMA_NOVO_BANCO.md)
+  const abas = abasDoPainel(isAdmin, cargos)
+  const tem = (aba: AbaPainel) => abas.includes(aba)
   const { eixos } = useEixos()
   const { publicacoes } = usePublicacoes({ status: 'todos' })
   const { eventos } = useEventos({ status: 'todos' })
   const { profiles } = useProfiles()
-  const [activeTab, setActiveTab] = useState('dashboard')
+  const [abaEscolhida, setActiveTab] = useState('dashboard')
+  const activeTab = abas.includes(abaEscolhida as AbaPainel) ? abaEscolhida : (abas[0] ?? 'dashboard')
   const [comunicadosCount, setComunicadosCount] = useState(0)
   const [materiaisCount, setMateriaisCount] = useState(0)
   const [reunioesCount, setReunioesCount] = useState(0)
@@ -185,7 +193,7 @@ export default function Admin() {
               <img src="/LIDA-logo-branco.PNG" alt="LIDA" className="h-10 w-auto object-contain hidden sm:block" />
               <div>
               <h1 className="text-lg sm:text-2xl font-display font-bold text-cream leading-tight">
-                Painel Administrativo
+                {isAdmin ? 'Painel Administrativo' : 'Painel de conteúdo'}
               </h1>
               <p className="text-sm text-gold-light">
                 Bem-vindo(a), {profile?.full_name || profile?.username}
@@ -219,63 +227,79 @@ export default function Admin() {
       <div className="container mx-auto px-4 py-8">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <TabsList className="grid grid-cols-5 sm:flex w-full sm:justify-start h-auto">
-            <TabsTrigger 
+            {tem('dashboard') && (
+          <TabsTrigger 
               value="dashboard" 
               className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
             >
               <LayoutDashboard className="w-4 h-4" />
               <span className="hidden sm:inline">Dashboard</span>
             </TabsTrigger>
-            <TabsTrigger 
+            )}
+            {tem('eixos') && (
+          <TabsTrigger 
               value="eixos"
               className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
             >
               <Target className="w-4 h-4" />
               <span className="hidden sm:inline">Eixos</span>
             </TabsTrigger>
-            <TabsTrigger 
+            )}
+            {tem('publicacoes') && (
+          <TabsTrigger 
               value="publicacoes"
               className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
             >
               <FileText className="w-4 h-4" />
               <span className="hidden sm:inline">Publicações</span>
             </TabsTrigger>
-            <TabsTrigger 
+            )}
+            {tem('eventos') && (
+          <TabsTrigger 
               value="eventos"
               className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
             >
               <Calendar className="w-4 h-4" />
               <span className="hidden sm:inline">Eventos</span>
             </TabsTrigger>
-            <TabsTrigger 
+            )}
+            {tem('calendario') && (
+          <TabsTrigger 
               value="calendario"
               className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
             >
               <CalendarDays className="w-4 h-4" />
               <span className="hidden sm:inline">Calendário</span>
             </TabsTrigger>
-            <TabsTrigger 
+            )}
+            {tem('materiais') && (
+          <TabsTrigger 
               value="materiais"
               className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
             >
               <FileText className="w-4 h-4" />
               <span className="hidden sm:inline">Materiais</span>
             </TabsTrigger>
-            <TabsTrigger 
+            )}
+            {tem('reunioes') && (
+          <TabsTrigger 
               value="reunioes"
               className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
             >
               <Video className="w-4 h-4" />
               <span className="hidden sm:inline">Reuniões</span>
             </TabsTrigger>
-            <TabsTrigger 
+            )}
+            {tem('membros') && (
+          <TabsTrigger 
               value="membros"
               className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
             >
               <Users className="w-4 h-4" />
               <span className="hidden sm:inline">Membros</span>
             </TabsTrigger>
-            {RECURSOS.interesses && (
+            )}
+            {RECURSOS.interesses && tem('interesses') && (
               <TabsTrigger 
                 value="interesses"
                 className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
@@ -284,23 +308,28 @@ export default function Admin() {
                 <span className="hidden sm:inline">Interesses</span>
               </TabsTrigger>
             )}
-            <TabsTrigger 
+            {tem('comunicados') && (
+          <TabsTrigger 
               value="comunicados"
               className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
             >
               <Mail className="w-4 h-4" />
               <span className="hidden sm:inline">Comunicados</span>
             </TabsTrigger>
-            <TabsTrigger 
+            )}
+            {tem('processo-seletivo') && (
+          <TabsTrigger 
               value="processo-seletivo"
               className="data-[state=active]:bg-navy data-[state=active]:text-cream flex items-center gap-2 py-3 hover:bg-gold/20"
             >
               <ClipboardList className="w-4 h-4" />
               <span className="hidden sm:inline">Seletivo</span>
             </TabsTrigger>
+            )}
           </TabsList>
 
           {/* Dashboard Tab */}
+          {tem('dashboard') && (
           <TabsContent value="dashboard" className="space-y-6">
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {stats.map((stat) => {
@@ -560,49 +589,78 @@ export default function Admin() {
               </Card>
             </div>
           </TabsContent>
+          )}
 
           {/* Outras Tabs */}
+          {tem('eixos') && (
           <TabsContent value="eixos">
             <AdminEixos />
           </TabsContent>
+          )}
 
+          {tem('publicacoes') && (
           <TabsContent value="publicacoes">
             <AdminPublicacoes />
           </TabsContent>
+          )}
 
+          {tem('eventos') && (
           <TabsContent value="eventos">
             <AdminEventos />
           </TabsContent>
+          )}
 
+          {tem('calendario') && (
           <TabsContent value="calendario">
             <AdminCalendario />
           </TabsContent>
+          )}
 
+          {tem('materiais') && (
           <TabsContent value="materiais">
             <AdminMateriais />
           </TabsContent>
+          )}
 
+          {tem('reunioes') && (
           <TabsContent value="reunioes">
             <AdminReunioes />
           </TabsContent>
+          )}
 
+          {tem('membros') && (
           <TabsContent value="membros">
-            <AdminMembrosGeral />
+            {/* Participantes (contas) são só do admin: passam pela função manage-users */}
+            {isAdmin ? (
+              <AdminMembrosGeral />
+            ) : (
+              <div className="space-y-4">
+                <p className="text-sm text-navy-light">
+                  Equipe que aparece na página <span className="font-semibold">Sobre</span> do site.
+                </p>
+                <AdminMembros />
+              </div>
+            )}
           </TabsContent>
+          )}
 
-          {RECURSOS.interesses && (
+          {RECURSOS.interesses && tem('interesses') && (
             <TabsContent value="interesses">
               <AdminInteresses />
             </TabsContent>
           )}
 
+          {tem('comunicados') && (
           <TabsContent value="comunicados">
             <AdminComunicados />
           </TabsContent>
+          )}
 
+          {tem('processo-seletivo') && (
           <TabsContent value="processo-seletivo">
             <AdminProcessoSeletivo />
           </TabsContent>
+          )}
         </Tabs>
       </div>
     </div>
