@@ -57,10 +57,10 @@ Deno.serve(async (req) => {
   }
 
   try {
-    // Só admin autenticado pode criar ou remover usuários
+    // Admin ou presidente autenticados podem criar ou remover usuários
     const auth = await requireAdmin(req)
     if (auth.response) return auth.response
-    const { supabaseAdmin } = auth
+    const { supabaseAdmin, ehAdmin, user: quemChama } = auth
 
     const { action, target_user_id, email, password, username, full_name, send_welcome_email } = await req.json() as ManageUserRequest
 
@@ -122,6 +122,25 @@ Deno.serve(async (req) => {
           JSON.stringify({ error: 'Missing target_user_id for delete action' }),
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         )
+      }
+
+      // A presidente não remove admin (nem a si mesma): isso é só do admin
+      if (!ehAdmin) {
+        if (target_user_id === quemChama.id) {
+          return jsonResponse({ error: 'Você não pode remover a própria conta' }, 403)
+        }
+        const [{ data: alvo, error: alvoError }, { data: cargoAdmin, error: cargoError }] = await Promise.all([
+          supabaseAdmin.from('profiles').select('is_admin').eq('id', target_user_id).maybeSingle(),
+          supabaseAdmin.from('pessoas_cargos').select('id').eq('pessoa_id', target_user_id)
+            .eq('cargo', 'admin').limit(1).maybeSingle(),
+        ])
+        if (alvoError || cargoError) {
+          console.error('[manage-users] Erro ao conferir o alvo:', alvoError ?? cargoError)
+          return jsonResponse({ error: 'Erro ao processar a solicitação' }, 500)
+        }
+        if (alvo?.is_admin === true || cargoAdmin) {
+          return jsonResponse({ error: 'Só o admin remove outro admin' }, 403)
+        }
       }
 
       // Deletar usuário via Admin API

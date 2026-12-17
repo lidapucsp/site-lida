@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePodeApagar } from '@/hooks/usePodeApagar'
 import { usePublicacoes } from '@/hooks/usePublicacoes'
 import { useEixos } from '@/hooks/useEixos'
 import { supabase } from '@/lib/supabase'
@@ -20,6 +21,7 @@ type Publicacao = Database['public']['Tables']['publicacoes']['Row']
 type PublicacaoInsert = Database['public']['Tables']['publicacoes']['Insert']
 
 export function AdminPublicacoes() {
+  const podeApagar = usePodeApagar('marketing')
   const { publicacoes, loading, error, refetch } = usePublicacoes({ status: 'todos' })
   const { eixos } = useEixos()
   const { toast } = useToast()
@@ -361,14 +363,16 @@ export function AdminPublicacoes() {
                       >
                         <Pencil className="w-4 h-4" />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleDelete(pub.id)}
-                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
+                      {podeApagar && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDelete(pub.id)}
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

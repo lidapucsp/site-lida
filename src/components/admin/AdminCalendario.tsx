@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePodeApagar } from '@/hooks/usePodeApagar'
 import { useCalendario } from '@/hooks/useCalendario'
 import { useColunaExiste } from '@/hooks/useColunaExiste'
 import { categoriaDe, categoriaPadrao, categoriasCalendario, rotuloCategoria, type CategoriaCalendario } from '@/lib/calendario'
@@ -39,6 +40,7 @@ const tipoColors: Record<string, string> = {
 }
 
 export function AdminCalendario() {
+  const podeApagar = usePodeApagar('academico')
   const { eventos, loading, error, refetch } = useCalendario({ includeInactive: true })
   const { toast } = useToast()
   const temCategoria = useColunaExiste('calendario', 'categoria')
@@ -388,14 +390,16 @@ export function AdminCalendario() {
                       >
                         <Pencil className="w-4 h-4" />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleDelete(evento.id)}
-                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
+                      {podeApagar && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDelete(evento.id)}
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

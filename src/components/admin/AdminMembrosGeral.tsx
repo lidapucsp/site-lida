@@ -5,7 +5,7 @@ import { Users, UserCog } from 'lucide-react'
 import { AdminMembros } from './AdminMembros'
 import { AdminParticipantes } from './AdminParticipantes'
 
-export function AdminMembrosGeral() {
+export function AdminMembrosGeral({ podeConcederAdmin = true }: { podeConcederAdmin?: boolean }) {
   const [activeTab, setActiveTab] = useState('diretoria')
 
   return (
@@ -53,7 +53,7 @@ export function AdminMembrosGeral() {
                   Nota: Participantes que também são membros da diretoria têm seus cargos sincronizados automaticamente.
                 </span>
               </p>
-              <AdminParticipantes />
+              <AdminParticipantes podeConcederAdmin={podeConcederAdmin} />
             </div>
           </TabsContent>
         </Tabs>

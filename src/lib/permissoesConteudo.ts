@@ -39,14 +39,22 @@ const ORDEM: AbaPainel[] = [
 export const ehGestorGeral = (cargos: CargoMinimo[]) =>
   cargos.some((c) => c.cargo === 'admin' || c.cargo === 'presidente')
 
+export const ehPresidente = (cargos: CargoMinimo[]) => cargos.some((c) => c.cargo === 'presidente')
+
+/**
+ * Vê e faz tudo no painel (comunicados, participantes, contatos, ecossistema, tarefas, resumo):
+ * o admin de hoje (`profiles.is_admin`) e a presidente. Só o admin concede is_admin.
+ */
+export const temPoderTotal = (adminDoPainel: boolean, cargos: CargoMinimo[]) =>
+  adminDoPainel || ehPresidente(cargos)
+
 /**
  * Abas do painel que a pessoa vê.
- * `adminDoPainel` é `profiles.is_admin`, o admin de hoje: vê tudo, como sempre.
- * Comunicados, interesses e o resumo (dashboard) continuam só dele; o banco também só o deixa
- * mexer em comunicados.
+ * `adminDoPainel` é `profiles.is_admin`. Admin do painel e presidente veem tudo.
+ * Cargo `admin` sozinho vê as três áreas e os eixos. Diretor e colaborador, só a sua área.
  */
 export function abasDoPainel(adminDoPainel: boolean, cargos: CargoMinimo[]): AbaPainel[] {
-  if (adminDoPainel) return [...ORDEM]
+  if (temPoderTotal(adminDoPainel, cargos)) return [...ORDEM]
   const abas = new Set<AbaPainel>()
   if (ehGestorGeral(cargos)) {
     abas.add('eixos')
@@ -63,3 +71,12 @@ export function abasDoPainel(adminDoPainel: boolean, cargos: CargoMinimo[]): Aba
 /** Pode entrar no painel: é admin do painel ou tem alguma aba. */
 export const podeEntrarNoPainel = (adminDoPainel: boolean, cargos: CargoMinimo[]) =>
   abasDoPainel(adminDoPainel, cargos).length > 0
+
+/**
+ * Apagar de vez: só diretor da área, presidente e admin. Colaborador cria, edita e desativa,
+ * mas não apaga (o banco também recusa).
+ */
+export const podeApagarNaArea = (adminDoPainel: boolean, cargos: CargoMinimo[], area: string) =>
+  adminDoPainel ||
+  ehGestorGeral(cargos) ||
+  cargos.some((c) => c.cargo === 'diretor' && c.area_id === area)

@@ -58,11 +58,32 @@ RESTO="$(sql -t -A -c "select count(*) from pg_policies where policyname = 'Admi
 if [ "$RESTO" != "0" ]; then echo "A regra antiga continuou"; exit 1; fi
 echo "ok"
 
+echo "== PERM-05: banco com a versão anterior aplicada (regras 'Área edita ...' que deixavam o colaborador apagar)"
+sql <<'SQL'
+create policy "Área edita processos seletivos" on public.processos_seletivos for all to authenticated
+  using (lida_interno.edita_conteudo('administrativo')) with check (lida_interno.edita_conteudo('administrativo'));
+create policy "Área edita eventos" on public.eventos for all to authenticated
+  using (lida_interno.edita_conteudo('marketing')) with check (lida_interno.edita_conteudo('marketing'));
+create policy "Área edita processo_seletivo_faqs" on public.processo_seletivo_faqs for all to authenticated
+  using (lida_interno.edita_conteudo('administrativo')) with check (lida_interno.edita_conteudo('administrativo'));
+SQL
+sql -t -A -F ' | ' -f "$RAIZ/auditoria/perm-05-confirmar.sql" | grep -q '^2 | .*| f$' \
+  || { echo "A confirmação PERM-05 não acusou as regras da versão anterior"; exit 1; }
+sql -f "$RAIZ/migrations/$M4" >/dev/null
+ANTIGAS="$(sql -t -A <<'SQL'
+select count(*) from pg_policies where policyname like 'Área edita %'
+SQL
+)"
+if [ "$ANTIGAS" != "0" ]; then echo "A migration deixou regras da versão anterior: $ANTIGAS"; exit 1; fi
+sql -t -A -F ' | ' -f "$RAIZ/auditoria/perm-05-confirmar.sql" | grep -qv '| t$' && { echo "Confirmação PERM-05 falhou depois da limpeza"; exit 1; }
+echo "ok"
+
 echo "== PERM-05: reversão tira só as regras novas e as de admin continuam"
 sql -f "$RAIZ/reversao/$M4" >/dev/null
 RESTO5="$(sql -t -A <<'SQL'
-select (select count(*) from pg_policies where policyname like 'Área edita %' or policyname = 'Admin e presidência editam eixos')
-  + (select count(*) from pg_proc where proname like 'edita_conteudo%')
+select (select count(*) from pg_policies where policyname like 'Área %' or policyname like 'Presidência %' or policyname = 'Admin e presidência editam eixos')
+  + (select count(*) from pg_proc where proname like 'edita_conteudo%' or proname in ('apaga_conteudo', 'eu_presidente'))
+  + (select count(*) from pg_proc where proname = 'guarda_profiles' and prosrc like '%eu_presidente%')
   + (select 1 - count(*) from pg_policies where tablename = 'eventos' and policyname = 'Admins gerenciam')
 SQL
 )"

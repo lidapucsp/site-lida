@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePodeApagar } from '@/hooks/usePodeApagar'
 import { useMembros } from '@/hooks/useMembros'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
@@ -19,6 +20,7 @@ type Membro = Database['public']['Tables']['membros']['Row']
 type MembroInsert = Database['public']['Tables']['membros']['Insert']
 
 export function AdminMembros() {
+  const podeApagar = usePodeApagar('administrativo')
   const { membros, loading, error, refetch } = useMembros({ tipo: 'todos', includeInactive: true })
   const { toast } = useToast()
   const [open, setOpen] = useState(false)
@@ -357,14 +359,16 @@ export function AdminMembros() {
                       >
                         <Pencil className="w-4 h-4" />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleDelete(membro.id)}
-                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
+                      {podeApagar && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDelete(membro.id)}
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

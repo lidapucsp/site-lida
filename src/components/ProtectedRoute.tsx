@@ -1,11 +1,12 @@
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { useCargos } from '@/hooks/useCargos'
-import { podeEntrarNoPainel } from '@/lib/permissoesConteudo'
+import { podeEntrarNoPainel, temPoderTotal } from '@/lib/permissoesConteudo'
 import { Loader2 } from 'lucide-react'
 
 interface ProtectedRouteProps {
   children: React.ReactNode
+  /** Rotas só de quem faz tudo no painel: admin (is_admin) ou presidente (cargo) */
   requireAdmin?: boolean
   /** Painel /admin: admin do painel ou quem tem cargo de área que edita conteúdo (PERM-05) */
   requirePainel?: boolean
@@ -13,9 +14,9 @@ interface ProtectedRouteProps {
 
 export function ProtectedRoute({ children, requireAdmin = false, requirePainel = false }: ProtectedRouteProps) {
   const { user, loading, isAdmin } = useAuth()
-  const { cargos, loading: carregandoCargos } = useCargos(requirePainel ? user?.id : undefined)
+  const { cargos, loading: carregandoCargos } = useCargos(requirePainel || requireAdmin ? user?.id : undefined)
 
-  if (loading || (requirePainel && user && !isAdmin && carregandoCargos)) {
+  if (loading || ((requirePainel || requireAdmin) && user && !isAdmin && carregandoCargos)) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-cream">
         <div className="text-center">
@@ -32,7 +33,8 @@ export function ProtectedRoute({ children, requireAdmin = false, requirePainel =
     return <Navigate to={redirectUrl} replace />
   }
 
-  if (requireAdmin && !isAdmin) {
+  // Só a tela: o banco e as funções conferem o mesmo
+  if (requireAdmin && !temPoderTotal(isAdmin, cargos)) {
     return <Navigate to="/membros" replace />
   }
 
