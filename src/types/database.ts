@@ -1630,6 +1630,36 @@ export interface Database {
         Update: Record<string, never>
         Relationships: []
       }
+      // MAIL-03: preenchimentos salvos dos modelos de e-mail (só admin e presidente)
+      modelos_email_predefinicoes: {
+        Row: {
+          id: string
+          modelo: string
+          nome: string
+          campos: Record<string, string>
+          assunto: string | null
+          criado_por: string | null
+          criado_em: string
+          atualizado_em: string
+          ultimo_uso_em: string
+        }
+        Insert: {
+          id?: string
+          modelo: string
+          nome: string
+          campos?: Record<string, string>
+          assunto?: string | null
+          criado_por?: string | null
+          ultimo_uso_em?: string
+        }
+        Update: {
+          nome?: string
+          campos?: Record<string, string>
+          assunto?: string | null
+          ultimo_uso_em?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -1735,6 +1765,16 @@ export interface Database {
       verificar_certificado: {
         Args: { p_codigo: string }
         Returns: { nome: string; atividade: string; data_atividade: string; horas: number }[]
+      }
+      // HIST-02: pastas (turmas) que a pessoa pode abrir e se ela vê as pessoas de cada uma
+      historico_turmas: {
+        Args: Record<string, never>
+        Returns: { turma_id: string; ve_pessoas: boolean }[]
+      }
+      // HIST-02: ids dos membros (por turma) e da diretoria (turma nula) que a pessoa pode ver
+      historico_pessoas: {
+        Args: Record<string, never>
+        Returns: { turma_id: string | null; pessoa_id: string; papel: 'membro' | 'diretoria' }[]
       }
     }
     Enums: {

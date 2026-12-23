@@ -34,6 +34,7 @@ const Quadro = lazy(() => import("./pages/quadro/Quadro"));
 const Pessoas = lazy(() => import("./pages/quadro/Pessoas"));
 const Presenca = lazy(() => import("./pages/Presenca"));
 const Turmas = lazy(() => import("./pages/Turmas"));
+const Historico = lazy(() => import("./pages/Historico"));
 const VerificarCertificado = lazy(() => import("./pages/VerificarCertificado"));
 const ReunioesInternas = lazy(() => import("./pages/reunioes/ReunioesInternas"));
 const ReuniaoDetalhe = lazy(() => import("./pages/reunioes/ReuniaoDetalhe"));
@@ -104,6 +105,16 @@ const App = () => (
                 <AreaMembros />
               </ProtectedRoute>
             } 
+          />
+          <Route
+            path="/membros/historico"
+            element={
+              <ProtectedRoute>
+                <Suspense fallback={null}>
+                  <Historico />
+                </Suspense>
+              </ProtectedRoute>
+            }
           />
           <Route
             path="/quadro"
