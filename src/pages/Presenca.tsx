@@ -3,9 +3,9 @@
  * Vê quem tem cargo; marca quem é do Administrativo, do Acadêmico, presidente ou admin.
  * Quem garante isso é a RLS de `presencas` (supabase/SISTEMA_NOVO_BANCO.md).
  */
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Download, FileSpreadsheet, Link2, Search } from 'lucide-react'
+import { Award, Download, FileSpreadsheet, Link2, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -13,9 +13,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useAuth } from '@/hooks/useAuth'
 import { useCargos } from '@/hooks/useCargos'
 import { usePresencaDaTurma, useTurmas } from '@/hooks/usePresenca'
+import { podeGerirCertificados } from '@/lib/certificado'
 import { chave, fimPadrao, inicioPadrao, montarCsv, montarXlsx, normalizar, validarLink, percentual, podeMarcarPresenca, podeVerPresenca } from '@/lib/presenca'
 import { Aviso, Carregando } from './quadro/Aviso'
 import { CabecalhoInterno } from './quadro/CabecalhoInterno'
+
+// só baixa o gerador de certificados (e o pdf-lib) quando alguém abre a janela
+const CertificadoDialog = lazy(() => import('@/components/certificados/CertificadoDialog'))
 
 /** Link do documento do termo: ícone clicável se houver; quem marca presença também edita. */
 function LinkDoTermo({ link, nome, pode, onSalvar }: { link: string | null; nome: string; pode: boolean; onSalvar: (v: string | null) => Promise<void> }) {
@@ -82,6 +86,8 @@ export default function Presenca() {
   const adminDoPainel = profile?.is_admin ?? false
   const pode = podeVerPresenca(adminDoPainel, cargos)
   const marca = podeMarcarPresenca(adminDoPainel, cargos)
+  const gerirCertificados = podeGerirCertificados(adminDoPainel, cargos)
+  const [certificado, setCertificado] = useState<{ encontroId: string; alunoId?: string } | null>(null)
 
   const { turmas, loading: carregandoTurmas, error: erroTurmas } = useTurmas()
   const [turmaId, setTurmaId] = useState<string>()
@@ -231,10 +237,23 @@ export default function Presenca() {
                         <th key={e.id} className="min-w-[4.5rem] px-2 py-2 text-center text-xs font-semibold" title={e.titulo}>
                           <div>{dataCurta(e.data)}</div>
                           <div className="mx-auto max-w-[5rem] truncate font-normal text-gold-light">{e.titulo}</div>
+                          {marca && (
+                            <button
+                              type="button"
+                              className="mx-auto mt-1 flex h-8 w-8 items-center justify-center rounded text-gold-light hover:bg-white/10 disabled:opacity-40"
+                              aria-label={`Certificados de ${e.titulo} ${dataCurta(e.data)}`}
+                              title="Certificados dos presentes"
+                              disabled={totalPorEncontro(e.id) === 0}
+                              onClick={() => setCertificado({ encontroId: e.id })}
+                            >
+                              <Award className="h-4 w-4" />
+                            </button>
+                          )}
                         </th>
                       ))}
                       <th className="px-3 py-2 text-center text-xs font-semibold">Total</th>
                       <th className="px-3 py-2 text-center text-xs font-semibold">Termo</th>
+                      {marca && <th className="px-3 py-2 text-center text-xs font-semibold">Cert.</th>}
                     </tr>
                     <tr className="bg-cream text-xs text-navy-light">
                       <td className="sticky left-0 z-10 bg-cream px-3 py-1.5 font-medium">Presentes por encontro</td>
@@ -248,6 +267,7 @@ export default function Presenca() {
                       })}
                       <td />
                       <td className="px-3 py-1.5 text-center">{alunos.filter((a) => a.termo_assinado).length}/{alunos.length}</td>
+                      {marca && <td />}
                     </tr>
                   </thead>
                   <tbody>
@@ -272,7 +292,6 @@ export default function Presenca() {
                               </label>
                             </td>
                           ))}
-                          {/* AUTO-02 (depois): botão "gerar certificado" por pessoa e por aula, a partir das linhas de `presencas`. */}
                           <td className="whitespace-nowrap px-3 text-center text-xs font-medium text-navy">
                             {n}/{encontros.length} · {percentual(n, encontros.length)}%
                           </td>
@@ -294,12 +313,29 @@ export default function Presenca() {
                               />
                             </div>
                           </td>
+                          {marca && (
+                            <td className="text-center">
+                              <button
+                                type="button"
+                                className="inline-flex h-11 w-11 items-center justify-center rounded text-gold-dark hover:bg-gold/10 disabled:text-navy-light/30"
+                                aria-label={`Certificado de ${a.nome}`}
+                                title={n === 0 ? 'Sem presença marcada' : 'Gerar certificado'}
+                                disabled={n === 0}
+                                onClick={() => {
+                                  const primeiro = encontros.find((e) => marcadas.has(chave(a.aprovado_id, e.id)))
+                                  if (primeiro) setCertificado({ encontroId: primeiro.id, alunoId: a.aprovado_id })
+                                }}
+                              >
+                                <Award className="h-5 w-5" />
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       )
                     })}
                     {visiveis.length === 0 && (
                       <tr>
-                        <td colSpan={encontros.length + 3} className="px-3 py-6 text-center text-navy-light">
+                        <td colSpan={encontros.length + 3 + (marca ? 1 : 0)} className="px-3 py-6 text-center text-navy-light">
                           Ninguém com esse nome.
                         </td>
                       </tr>
@@ -311,6 +347,21 @@ export default function Presenca() {
           </>
         )}
       </main>
+
+      {certificado && marca && (
+        <Suspense fallback={null}>
+          <CertificadoDialog
+            key={`${certificado.encontroId}|${certificado.alunoId ?? ''}`}
+            aberto
+            onFechar={() => setCertificado(null)}
+            encontros={encontros}
+            alunos={alunos}
+            marcadas={marcadas}
+            inicial={certificado}
+            podeGerir={gerirCertificados}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

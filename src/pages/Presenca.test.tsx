@@ -14,7 +14,7 @@ vi.mock('@/lib/supabase', () => {
       data: banco[tabela] ?? [],
       error: null,
     }) as never
-    for (const m of ['eq', 'gte', 'lte', 'order', 'select']) resposta[m] = () => resposta
+    for (const m of ['eq', 'gte', 'lte', 'order', 'select', 'limit']) resposta[m] = () => resposta
     return resposta
   }
   return {
@@ -146,5 +146,30 @@ describe('tela de presença', () => {
     abrir()
     expect(await screen.findByLabelText('Abrir o termo de Ana Teste')).toHaveAttribute('href', 'https://drive.google.com/x')
     expect(screen.queryByLabelText('Link do termo de Ana Teste')).not.toBeInTheDocument()
+  })
+})
+
+describe('certificados (AUTO-02)', () => {
+  it('quem marca presença vê os botões; só habilitados para quem esteve presente', async () => {
+    abrir()
+    expect(await screen.findByLabelText('Certificado de Ana Teste')).toBeEnabled()
+    expect(screen.getByLabelText('Certificado de Bia Teste')).toBeDisabled()
+    expect(screen.getByLabelText('Certificados de Aula 1 01/08')).toBeEnabled()
+  })
+
+  it('cargo que só vê não tem botão de certificado', async () => {
+    banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'colaborador', area_id: 'marketing' }]
+    abrir()
+    await screen.findByText('Ana Teste')
+    expect(screen.queryByLabelText('Certificado de Ana Teste')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Certificados de Aula 1 01/08')).not.toBeInTheDocument()
+  })
+
+  it('abre a janela com a pessoa e a atividade escolhidas', async () => {
+    abrir()
+    fireEvent.click(await screen.findByLabelText('Certificado de Ana Teste'))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Horas')).toHaveValue('2')
+    expect(screen.getByRole('button', { name: /Gerar certificado/ })).toBeInTheDocument()
   })
 })
