@@ -74,7 +74,7 @@ alter table public.equipes add column titulo text;
 alter table public.tarefas_ecossistema add column titulo text, add column status text,
   add column concluida_em timestamptz, add column updated_at timestamptz;
 create table public.funcoes_equipe (id serial primary key, titulo text);
-create table public.membros_equipe (id serial primary key, titulo text);
+create table public.membros_equipe (id serial primary key, titulo text, user_id uuid, equipe_id integer);
 create table public.metricas_membros (id serial primary key, titulo text);
 create table public.entregas (id serial primary key, titulo text);
 create table public.comunicados_ecossistema (id serial primary key, titulo text,

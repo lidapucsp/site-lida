@@ -66,6 +66,7 @@ export const filtroInicial = (todas: boolean, atual: Turma | undefined) => (toda
 export function mensagemDeErro(codigo: string | undefined, texto?: string): string {
   if (codigo === '42501') return 'Você não tem permissão para esta ação.'
   if (codigo === '23505') {
+    if (texto?.includes('acessos_extras_ativo')) return 'Essa pessoa já tem esse acesso liberado. Revogue o antigo para liberar de novo.'
     if (texto?.includes('turma_membros_aprovado')) return 'Esse aprovado já está ligado a outra conta.'
     if (texto?.includes('codigo')) return 'Já existe uma turma com esse código.'
     return 'Essa pessoa já está ligada a esta turma.'

@@ -190,6 +190,26 @@ sql -f "$RAIZ/migrations/$M10" >/dev/null
 sql -f "$RAIZ/reversao/$M10" >/dev/null
 echo "ok"
 
+echo "== HIST-03: a migration pega variantes de regra aberta e ABORTA se não achar nenhuma"
+sql <<'SQL'
+drop policy "Membros podem ver aulas ativas" on public.aulas;
+drop policy "Membros podem ver materiais ativos" on public.materiais;
+drop policy "Perfis visíveis para logados" on public.profiles;
+create policy "v1" on public.aulas for select to authenticated using (ativo is true);
+create policy "v2" on public.materiais for select to authenticated using (id is not null);
+create policy "v3" on public.profiles for select to authenticated using (auth.uid() is not null);
+SQL
+sql -f "$RAIZ/migrations/$M10" >/dev/null
+VARIANTES="$(sql -t -A -c "select count(*) from pg_policies where policyname in ('v1', 'v2', 'v3')")"
+if [ "$VARIANTES" != "0" ]; then echo "A migration deixou variante de regra aberta: $VARIANTES"; exit 1; fi
+sql -t -A -F ' | ' -f "$RAIZ/auditoria/hist-03-confirmar.sql" | grep -v '^14 |' | grep -qv '| t$' && { echo "Confirmação HIST-03 falhou nas variantes"; exit 1; }
+sql -f "$RAIZ/reversao/$M10" >/dev/null
+sql -c 'drop policy "Membros podem ver materiais ativos" on public.materiais'
+if sql -f "$RAIZ/migrations/$M10" >/dev/null 2>&1; then echo "A migration deveria abortar sem regra aberta em materiais"; exit 1; fi
+if [ "$(sql -t -A -c "select count(*) from pg_class where relname = 'turmas'")" != "0" ]; then echo "A migration abortada deixou tabelas"; exit 1; fi
+sql -c 'create policy "Membros podem ver materiais ativos" on public.materiais for select to authenticated using (ativo = true)'
+echo "ok"
+
 echo "== Reversão e reaplicação"
 sql -f "$RAIZ/reversao/$M9" >/dev/null
 if [ "$(sql -t -A -c "select count(*) from pg_class where relname = 'envios_email'")" != "0" ]; then echo "A reversão MAIL-02 deixou sobras"; exit 1; fi

@@ -94,6 +94,8 @@ create table if not exists public.acessos_extras (
   constraint acessos_extras_um_alvo check (num_nonnulls(turma_id, aula_id, material_id) = 1)
 );
 create index if not exists acessos_extras_pessoa_idx on public.acessos_extras (pessoa_id) where revogado_em is null;
+-- o mesmo acesso não pode estar ativo duas vezes (revogado libera um novo)
+create unique index if not exists acessos_extras_ativo_uq on public.acessos_extras (pessoa_id, (coalesce(turma_id, aula_id, material_id))) where revogado_em is null;
 
 -- Interruptor (uma linha só). Desligado = comportamento de hoje.
 create table if not exists public.acesso_config (
@@ -159,7 +161,8 @@ returns boolean language sql stable security definer set search_path = public, p
 $$;
 
 -- a pessoa logada vê o perfil de p_pessoa? (aba Membros)
--- Próprio perfil; admin e quem tem cargo veem todos; quem não tem cargo vê a diretoria (cargo) e quem é da(s) mesma(s) turma(s).
+-- Próprio perfil; admin e quem tem cargo veem todos; quem não tem cargo vê a diretoria (cargo), quem é da(s) mesma(s) turma(s)
+-- e quem está na mesma equipe do Ecossistema.
 create or replace function lida_interno.ve_perfil(p_pessoa uuid)
 returns boolean language sql stable security definer set search_path = public, pg_temp as $$
   select auth.uid() is not null and (
@@ -171,7 +174,11 @@ returns boolean language sql stable security definer set search_path = public, p
     or exists (select 1 from public.turma_membros a
                join public.turma_membros b on b.turma_id = a.turma_id
                where a.pessoa_id = auth.uid() and a.situacao = 'ativo'
-                 and b.pessoa_id = p_pessoa and b.situacao = 'ativo'))
+                 and b.pessoa_id = p_pessoa and b.situacao = 'ativo')
+    -- Ecossistema: quem está na mesma equipe vê os nomes (equipes e chat), seja de que turma for
+    or exists (select 1 from public.membros_equipe a
+               join public.membros_equipe b on b.equipe_id = a.equipe_id
+               where a.user_id = auth.uid() and b.user_id = p_pessoa))
 $$;
 
 -- palavras de um nome, sem acento, sem "de/da/do" (para sugerir o vínculo)
@@ -320,32 +327,42 @@ grant select, update on public.acesso_config to authenticated;
 -- (leitura soma por OU: com elas de pé, o filtro não valeria). Com o interruptor desligado,
 -- as regras novas liberam tudo, então nada muda até ligar.
 -- ============================================================
+-- Regra de leitura "aberta" = a condição não restringe ninguém: só true, ativo = true, ativo IS TRUE, id IS NOT NULL,
+-- auth.uid() IS NOT NULL (e combinações com AND). Usada aqui e na confirmação.
+create or replace function lida_interno.politica_aberta(p_qual text)
+returns boolean language sql immutable set search_path = pg_catalog as $$
+  select p_qual is not null and
+    regexp_replace(
+      replace(replace(replace(replace(replace(replace(replace(replace(
+        regexp_replace(lower(p_qual), '[() ]', '', 'g'),
+        'auth.uid=authenticated', ''), 'auth.role=''authenticated''', ''), 'auth.uidisnotnull', ''), 'idisnotnull', ''),
+        'ativoistrue', ''), 'ativo=true', ''), 'true', ''), 'and', ''),
+      '::[a-z]+', '', 'g') = ''
+$$;
+revoke all on function lida_interno.politica_aberta(text) from public, anon;
+grant execute on function lida_interno.politica_aberta(text) to authenticated;
+
 do $$
-declare t text; r record; apagadas integer;
+declare t text; r record; apagadas integer; ja_trocada boolean;
 begin
-  foreach t in array array['aulas', 'materiais'] loop
+  foreach t in array array['aulas', 'materiais', 'profiles'] loop
     apagadas := 0;
     for r in select policyname from pg_policies
              where schemaname = 'public' and tablename = t and cmd = 'SELECT'
-               and regexp_replace(coalesce(qual, ''), '[() ]', '', 'g') = 'ativo=true'
-               and (roles && array['authenticated', 'public']::name[])
+               and lida_interno.politica_aberta(qual)
+               and (roles && array['authenticated', 'public', 'anon']::name[])
     loop
       execute format('drop policy %I on public.%I', r.policyname, t);
       apagadas := apagadas + 1;
     end loop;
+    ja_trocada := exists (select 1 from pg_policies where schemaname = 'public' and tablename = t
+      and policyname in ('Membro vê aulas da turma', 'Membro vê materiais da turma', 'Perfis: própria turma ou cargo'));
+    -- se não achou nenhuma regra aberta e a troca ainda não foi feita, o filtro ficaria sem efeito: aborta tudo
+    if apagadas = 0 and not ja_trocada then
+      raise exception 'Nenhuma regra de leitura aberta encontrada em public.%: a migration foi abortada (nada mudou). Liste as regras com auditoria/seg-02-consultas.sql e ajuste.', t;
+    end if;
     raise notice 'public.%: % regra(s) de leitura aberta retirada(s)', t, apagadas;
   end loop;
-
-  apagadas := 0;
-  for r in select policyname from pg_policies
-           where schemaname = 'public' and tablename = 'profiles' and cmd = 'SELECT'
-             and regexp_replace(coalesce(qual, ''), '[() ]', '', 'g') in ('true', 'auth.uid()isnotnull')
-             and (roles && array['authenticated', 'public']::name[])
-  loop
-    execute format('drop policy %I on public.profiles', r.policyname);
-    apagadas := apagadas + 1;
-  end loop;
-  raise notice 'public.profiles: % regra(s) de leitura aberta retirada(s)', apagadas;
 end $$;
 
 drop policy if exists "Membro vê aulas da turma" on public.aulas;

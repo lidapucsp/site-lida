@@ -45,11 +45,11 @@ select * from (
   -- 12 a 14: antes de LIGAR o filtro
   select 12, 'sem regra antiga aberta em aulas e materiais (senão o filtro não vale)',
     (select count(*) = 0 from pg_policies where schemaname = 'public' and tablename in ('aulas', 'materiais') and cmd = 'SELECT'
-       and regexp_replace(coalesce(qual, ''), '[() ]', '', 'g') = 'ativo=true')
+       and (lida_interno.politica_aberta(qual) or qual is null))
   union all
   select 13, 'sem regra antiga aberta em profiles (senão o filtro não vale)',
     (select count(*) = 0 from pg_policies where schemaname = 'public' and tablename = 'profiles' and cmd = 'SELECT'
-       and regexp_replace(coalesce(qual, ''), '[() ]', '', 'g') in ('true', 'auth.uid()isnotnull'))
+       and (lida_interno.politica_aberta(qual) or qual is null))
   union all
   select 14, 'contas sem cargo e sem turma (deve ser 0 antes de ligar; veja quem são com a consulta no fim)',
     (select count(*) = 0 from public.profiles p
@@ -58,6 +58,11 @@ select * from (
        and not exists (select 1 from public.turma_membros m where m.pessoa_id = p.id and m.situacao = 'ativo'))
 ) t
 order by ordem;
+
+-- CONFERÊNCIA MANUAL antes de ligar o filtro: as regras de leitura que restam nessas tabelas. Só devem aparecer regras que dependem de
+-- cargo, admin, turma (lida_interno.*) ou da área. Qualquer outra (sem função, ou 'true') deixa o filtro sem efeito.
+-- select tablename, policyname, roles, qual from pg_policies
+-- where schemaname = 'public' and tablename in ('aulas', 'materiais', 'profiles') and cmd in ('SELECT', 'ALL') order by 1, 2;
 
 -- Quem falta ligar (ids, sem nome): rode quando a linha 14 der false
 -- select p.id from public.profiles p

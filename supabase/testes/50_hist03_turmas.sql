@@ -309,3 +309,39 @@ select teste.como('dir_mkt');
 select teste.ok(teste.linhas($$ insert into public.turma_membros (turma_id, pessoa_id, vinculado_por) values (teste.tur('2026.1'), teste.id('col_adm'), teste.id('giovanna')) $$) = 1, 'diretor liga conta com vinculado_por falso...');
 select teste.ok((select vinculado_por = teste.id('dir_mkt') from public.turma_membros where pessoa_id = teste.id('col_adm') and turma_id = teste.tur('2026.1')),
   '...mas o banco grava quem está logado');
+
+-- ------------------------------------------------------------
+-- Detecção de regra aberta (variantes), acesso extra repetido e equipe do Ecossistema
+-- ------------------------------------------------------------
+select teste.ok(lida_interno.politica_aberta('true'), 'aberta: true');
+select teste.ok(lida_interno.politica_aberta('(ativo = true)'), 'aberta: ativo = true');
+select teste.ok(lida_interno.politica_aberta('(ativo IS TRUE)'), 'aberta: ativo IS TRUE');
+select teste.ok(lida_interno.politica_aberta('(id IS NOT NULL)'), 'aberta: id IS NOT NULL');
+select teste.ok(lida_interno.politica_aberta('(auth.uid() IS NOT NULL)'), 'aberta: auth.uid() IS NOT NULL');
+select teste.ok(lida_interno.politica_aberta('((ativo = true) AND (auth.uid() IS NOT NULL))'), 'aberta: combinação com AND');
+select teste.ok(not lida_interno.politica_aberta('(ativo AND lida_interno.ve_conteudo(turma_id, ''aula''::text, id))'), 'não é aberta: depende de turma');
+select teste.ok(not lida_interno.politica_aberta('lida_interno.edita_conteudo(''academico''::text)'), 'não é aberta: depende de cargo');
+select teste.ok(not lida_interno.politica_aberta('(public.is_admin(auth.uid()))'), 'não é aberta: depende de admin');
+select teste.ok(not lida_interno.politica_aberta(null), 'nulo não é aberta');
+
+reset role;
+-- o mesmo acesso ativo não pode repetir; revogado libera
+insert into public.acessos_extras (pessoa_id, turma_id, motivo) values (teste.id('sem_turma'), teste.tur('2026.1'), 'primeiro');
+set role authenticated;
+select teste.como('dir_mkt');
+select teste.nega($$ insert into public.acessos_extras (pessoa_id, turma_id, motivo) values (teste.id('sem_turma'), teste.tur('2026.1'), 'repetido') $$, 'o mesmo acesso ativo não repete', '23505');
+select teste.ok(teste.linhas($$ insert into public.acessos_extras (pessoa_id, turma_id, motivo) values (teste.id('sem_turma'), teste.tur('2026.2'), 'outra turma') $$) = 1, 'outro alvo da mesma pessoa é aceito');
+select teste.ok(teste.linhas($$ update public.acessos_extras set revogado_em = now() where pessoa_id = teste.id('sem_turma') and motivo = 'primeiro' $$) = 1, 'revoga o primeiro');
+select teste.ok(teste.linhas($$ insert into public.acessos_extras (pessoa_id, turma_id, motivo) values (teste.id('sem_turma'), teste.tur('2026.1'), 'de novo') $$) = 1, 'depois de revogado, pode liberar de novo');
+
+-- equipe do Ecossistema: quem está na mesma equipe vê o nome, mesmo de outra turma e sem cargo
+reset role;
+update public.acesso_config set filtro_ativo = true;
+insert into public.membros_equipe (user_id, equipe_id) values (teste.id('m22'), 1), (teste.id('m21'), 1);
+set role authenticated;
+select teste.como('m22');
+select teste.ok(teste.perfis() like '%m21%', 'filtro ligado: colega de equipe de outra turma continua com nome visível');
+select teste.ok(teste.perfis() not like '%deslig%', 'quem não é da turma nem da equipe segue oculto');
+reset role;
+update public.acesso_config set filtro_ativo = false;
+set role authenticated;

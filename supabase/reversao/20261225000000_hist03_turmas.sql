@@ -32,6 +32,7 @@ drop function if exists lida_interno.concede_acesso();
 drop function if exists lida_interno.gerencia_turmas();
 drop function if exists lida_interno.nome_semelhanca(text, text);
 drop function if exists lida_interno.nome_palavras(text);
+drop function if exists lida_interno.politica_aberta(text);
 
 commit;
 

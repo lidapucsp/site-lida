@@ -344,8 +344,10 @@ As regras "Área vê/cria/altera/apaga" (PERM-05) não mudam: quem edita o Acad�
 ### Aplicar (ordem)
 
 1. `migrations/20261225000000_hist03_turmas.sql` (depois de PERM-05 e REU-01). Com o filtro desligado, nada muda.
-2. `auditoria/hist-03-confirmar.sql`: 13 linhas `ok = true`; a 14 (contas sem cargo e sem turma) só fica `true` depois de ligar as contas.
+2. `auditoria/hist-03-confirmar.sql`: 13 linhas `ok = true` (12 e 13 acusam qualquer regra de leitura aberta, inclusive `IS TRUE`, `IS NOT NULL`); a 14 (contas sem cargo e sem turma) só fica `true` depois de ligar as contas.
 3. Publicar a função: `supabase functions deploy manage-users`.
 4. Em `/turmas`: conferir o seletivo de cada turma, ligar as contas (sugestões por nome), classificar o conteúdo antigo por período. Em janeiro, ligar o filtro.
 
 Desfazer: `reversao/20261225000000_hist03_turmas.sql` (apaga turmas, vínculos e acessos extras; devolve a leitura aberta). Testes: `testes/50_hist03_turmas.sql`, chamado por `rodar.sh`.
+
+**Ajustes do QA (HIST-03):** a migration **aborta** (nada muda) se não achar nenhuma regra de leitura aberta em `aulas`, `materiais` ou `profiles`; reconhece `true`, `ativo = true`, `ativo IS TRUE`, `id IS NOT NULL`, `auth.uid() IS NOT NULL` e combinações com AND (`lida_interno.politica_aberta`). Rodar de novo depois de aplicada é seguro. O mesmo acesso extra não pode estar ativo duas vezes (revogue para liberar de novo). `manage-users` confere a turma antes de criar a conta. Quem está na mesma equipe do Ecossistema continua vendo os nomes (equipes e chat), mesmo de outra turma e sem cargo.

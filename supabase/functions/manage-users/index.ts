@@ -76,6 +76,17 @@ Deno.serve(async (req) => {
         )
       }
 
+      // HIST-03: confere a turma ANTES de criar a conta (formato e existência), para não criar e depois devolver erro
+      if (turma_id) {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(turma_id)) {
+          return jsonResponse({ error: 'turma_id inválido' }, 400)
+        }
+        const { data: turma, error: turmaError } = await supabaseAdmin.from('turmas').select('id').eq('id', turma_id).maybeSingle()
+        if (turmaError || !turma) {
+          return jsonResponse({ error: 'Turma não encontrada' }, 400)
+        }
+      }
+
       // Criar usuário via Admin API
       const { data: userData, error: createError } = await supabaseAdmin.auth.admin.createUser({
         email,
@@ -102,9 +113,6 @@ Deno.serve(async (req) => {
       // (dá para ligar depois em /turmas). vinculado_por vem de quem chamou, conferido pelo token acima.
       let turmaVinculada: boolean | null = null
       if (turma_id) {
-        if (!/^[0-9a-f-]{36}$/i.test(turma_id)) {
-          return jsonResponse({ error: 'turma_id inválido' }, 400)
-        }
         const { error: vinculoError } = await supabaseAdmin.from('turma_membros').insert({
           turma_id,
           pessoa_id: userData.user.id,
