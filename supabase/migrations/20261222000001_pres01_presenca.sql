@@ -4,7 +4,7 @@
 -- nenhum nome, e-mail ou telefone é copiado para as tabelas novas.
 -- Depende de 20261210000002_perm02_areas_cargos.sql (cargos) e 20261210000001 (calendario.categoria).
 -- Explicação: supabase/SISTEMA_NOVO_BANCO.md
--- Reversão: supabase/reversao/20261222000000_pres01_presenca.sql
+-- Reversão: supabase/reversao/20261222000001_pres01_presenca.sql
 --
 -- Quem VÊ: quem tem algum cargo e o admin do painel (is_admin). Sem cargo, não vê nada.
 -- Quem MARCA: diretor e colaborador de Administrativo e de Acadêmico, presidente, admin (cargo) e is_admin.

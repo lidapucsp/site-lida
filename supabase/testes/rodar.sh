@@ -25,7 +25,7 @@ sql() { "${B}psql" -X -q -h 127.0.0.1 -p "$PORTA" -U postgres -d postgres -v ON_
 M2=20261210000002_perm02_areas_cargos.sql
 M3=20261210000003_tar02_quadro_tarefas.sql
 M4=20261217000000_perm05_edicao_por_area.sql
-M5=20261222000000_pres01_presenca.sql
+M5=20261222000001_pres01_presenca.sql
 
 echo "== Supabase simulado"
 sql -f "$RAIZ/testes/00_supabase_simulado.sql"

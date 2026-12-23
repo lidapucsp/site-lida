@@ -216,4 +216,4 @@ Quem marcou e quando são carimbados por um gatilho (o cliente não escolhe); o 
 
 **Para o AUTO-02 (certificados):** presença de uma pessoa = `select count(*) from presencas where aprovado_id = ...`; encontros da turma = `calendario` ativo de aula/oficina no período. O percentual da tela usa os encontros ativos desde a data escolhida (padrão: 1º/jan ou 1º/jul do ano da turma, pelo `periodo` "2026.2").
 
-Aplicar (depois de PERM-02 e SITE-07): `migrations/20261222000000_pres01_presenca.sql`, depois `auditoria/pres-01-confirmar.sql` (7 linhas `ok = true`). Desfazer: `reversao/20261222000000_pres01_presenca.sql` (apaga as presenças marcadas). Regras da tela em `src/lib/presenca.ts`: mudou lá no banco, mude aqui. Testes: `testes/30_presenca.sql`.
+Aplicar (depois de PERM-02 e SITE-07): `migrations/20261222000001_pres01_presenca.sql`, depois `auditoria/pres-01-confirmar.sql` (7 linhas `ok = true`). Desfazer: `reversao/20261222000001_pres01_presenca.sql` (apaga as presenças marcadas). Regras da tela em `src/lib/presenca.ts`: mudou lá no banco, mude aqui. Testes: `testes/30_presenca.sql`.

@@ -1,4 +1,4 @@
--- Reversão da migration 20261222000000_pres01_presenca.sql
+-- Reversão da migration 20261222000001_pres01_presenca.sql
 -- ATENÇÃO: apaga todas as presenças e termos já marcados (as tabelas são removidas).
 -- Faça antes um backup, por exemplo: select * from public.presencas; select * from public.presenca_termos;
 -- Rode à mão no SQL Editor. Nenhuma tabela antiga é alterada.

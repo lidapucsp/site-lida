@@ -1,4 +1,4 @@
--- PRES-01: confere a migration 20261222000000_pres01_presenca.sql. SOMENTE LEITURA.
+-- PRES-01: confere a migration 20261222000001_pres01_presenca.sql. SOMENTE LEITURA.
 -- Todas as linhas devem mostrar ok = true.
 select * from (
   select 1 as ordem, 'as 2 tabelas existem com RLS ligada' as item,
