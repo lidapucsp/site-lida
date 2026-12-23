@@ -9,8 +9,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
-import { Video, Users, MessageSquare, LogOut, UserCircle, Shield, Home, Mail, Heart, Network } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Video, Users, MessageSquare, LogOut, UserCircle, Shield, Home, Mail, Heart, Network, FolderClock } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import ReunioesSection from '@/components/membros/ReunioesSection'
 import MateriaisSection from '@/components/membros/MateriaisSection'
 import ForumSection from '@/components/membros/ForumSection'
@@ -91,6 +91,16 @@ export default function AreaMembros() {
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8">
+        <Link
+          to="/membros/historico"
+          className="mx-auto mb-6 flex w-full max-w-6xl items-center gap-3 rounded-lg border border-gold/30 bg-white px-4 py-3 text-navy shadow-sm transition-colors hover:bg-gold/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+        >
+          <FolderClock className="h-5 w-5 shrink-0 text-gold-dark" aria-hidden />
+          <span className="text-sm">
+            <strong className="font-display">Histórico por semestre</strong>
+            <span className="block text-xs text-navy-light">Aulas, materiais e pessoas de cada turma</span>
+          </span>
+        </Link>
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <TabsList className="grid grid-cols-2 sm:grid-cols-3 lg:flex w-full max-w-6xl mx-auto h-auto">
             <TabsTrigger

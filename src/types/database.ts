@@ -1726,6 +1726,16 @@ export interface Database {
         Args: { p_codigo: string }
         Returns: { nome: string; atividade: string; data_atividade: string; horas: number }[]
       }
+      // HIST-02: pastas (turmas) que a pessoa pode abrir e se ela vê as pessoas de cada uma
+      historico_turmas: {
+        Args: Record<string, never>
+        Returns: { turma_id: string; ve_pessoas: boolean }[]
+      }
+      // HIST-02: ids dos membros (por turma) e da diretoria (turma nula) que a pessoa pode ver
+      historico_pessoas: {
+        Args: Record<string, never>
+        Returns: { turma_id: string | null; pessoa_id: string; papel: 'membro' | 'diretoria' }[]
+      }
     }
     Enums: {
       [_ in never]: never

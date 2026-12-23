@@ -32,6 +32,7 @@ M8=20261224000001_tar04_redistribuicao_prazos.sql
 M9=20261224000002_mail02_envio.sql
 M10=20261226000000_auto02_certificados.sql
 M11=20261225000000_hist03_turmas.sql
+M12=20261227000002_hist02_historico.sql
 
 echo "== Supabase simulado"
 sql -f "$RAIZ/testes/00_supabase_simulado.sql"
@@ -51,6 +52,7 @@ for _ in 1 2; do
   sql -f "$RAIZ/migrations/$M9" >/dev/null
   sql -f "$RAIZ/migrations/$M10" >/dev/null
   sql -f "$RAIZ/migrations/$M11" >/dev/null
+  sql -f "$RAIZ/migrations/$M12" >/dev/null
 done
 
 echo "== Consulta de confirmação (tudo deve ser t)"
@@ -87,6 +89,11 @@ echo "== HIST-03: consulta de confirmação (tudo deve ser t; a linha 14, contas
 CONFIRMA11="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/hist-03-confirmar.sql")"
 echo "$CONFIRMA11"
 if echo "$CONFIRMA11" | grep -v '^14 |' | grep -qv '| t$'; then echo "Confirmação HIST-03 falhou"; exit 1; fi
+
+echo "== HIST-02: consulta de confirmação (tudo deve ser t)"
+CONFIRMA12="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/hist-02-confirmar.sql")"
+echo "$CONFIRMA12"
+if echo "$CONFIRMA12" | grep -qv '| t$'; then echo "Confirmação HIST-02 falhou"; exit 1; fi
 
 echo "== Sobra da versão antiga: a confirmação acusa e reaplicar resolve"
 sql -c 'create policy "Admin gerencia cargos" on public.pessoas_cargos for all to authenticated using (true)'
@@ -234,6 +241,8 @@ sql -c 'create policy "Membros podem ver materiais ativos" on public.materiais f
 echo "ok"
 
 echo "== Reversão e reaplicação"
+sql -f "$RAIZ/reversao/$M12" >/dev/null
+if [ "$(sql -t -A -c "select count(*) from pg_proc where proname in ('historico_turmas', 'historico_pessoas')")" != "0" ]; then echo "A reversão HIST-02 deixou sobras"; exit 1; fi
 sql -f "$RAIZ/reversao/$M10" >/dev/null
 sql -f "$RAIZ/reversao/$M9" >/dev/null
 if [ "$(sql -t -A -c "select count(*) from pg_class where relname = 'envios_email'")" != "0" ]; then echo "A reversão MAIL-02 deixou sobras"; exit 1; fi
@@ -261,6 +270,7 @@ sql -f "$RAIZ/migrations/$M8" >/dev/null
 sql -f "$RAIZ/migrations/$M9" >/dev/null
 sql -f "$RAIZ/migrations/$M10" >/dev/null
 sql -f "$RAIZ/migrations/$M11" >/dev/null
+sql -f "$RAIZ/migrations/$M12" >/dev/null
 echo "ok"
 
 echo "== Regras por cargo (quadro)"
@@ -306,6 +316,12 @@ sql -c 'drop schema teste cascade' >/dev/null
 
 echo "== Regras por cargo (acesso por turma, HIST-03/04)"
 sql -o /dev/null -f "$RAIZ/testes/50_hist03_turmas.sql"
+echo "(sem falhas)"
+echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
+sql -c 'drop schema teste cascade' >/dev/null
+
+echo "== Regras por cargo (histórico por semestre, HIST-02)"
+sql -o /dev/null -f "$RAIZ/testes/60_hist02_historico.sql"
 echo "(sem falhas)"
 echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
 sql -c 'drop schema teste cascade' >/dev/null

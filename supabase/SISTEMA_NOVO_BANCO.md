@@ -384,3 +384,23 @@ Gera o certificado **no navegador** (biblioteca `pdf-lib`, carregada só ao abri
 **Limites conhecidos:** as fontes do PDF (Times) só escrevem Latin-1; caractere fora disso (por exemplo, nome em outro alfabeto) sai como "?". **Tamanho do PDF:** as imagens entram uma só vez no arquivo (as páginas só as desenham de novo) e são reduzidas antes (mascote 600 px, logo 300 px, assinatura 600 px, fundo enviado 2000 px em JPEG). Medido no navegador: 1 certificado ≈ 195 kB, 48 ≈ 280 kB, 300 ≈ 740 kB, sem travar a aba. Se a geração do PDF falhar depois de o banco registrar, os registros ficam e a pessoa gera de novo (com outro código). Sem validade/revogação de código nesta versão.
 
 Aplicar (depois de PERM-02 e PRES-01): `migrations/20261226000000_auto02_certificados.sql`, depois `auditoria/auto-02-confirmar.sql` (8 linhas `ok = true`). No Supabase real, confirmar em Storage que o bucket `certificados` existe e está privado. Desfazer: `reversao/20261226000000_auto02_certificados.sql` (apaga os registros; os arquivos do bucket precisam ser removidos no painel). Regras da tela em `src/lib/certificado.ts` (`podeGerirCertificados` repete `pode_gerir_certificados`). Testes: `testes/50_certificados.sql`, `src/lib/certificado.test.ts`, `src/pages/Presenca.test.tsx`.
+
+## Histórico por semestre (HIST-02)
+
+Tela `/membros/historico` (link no alto da Área de Membros). Cada semestre é uma **pasta** (turma), da mais nova para a mais antiga; a mais nova é a **turma atual** (destacada e já aberta). Dentro: abas **Aulas**, **Materiais**, **Membros** e **Diretoria**, com contagens no cabeçalho, busca por texto (sem acento) e estado vazio (a turma 2026.1 aparece vazia). Conteúdo sem turma, ou liberado por acesso extra a uma aula ou material de turma que a pessoa não abre, fica na pasta **Conteúdo geral e liberados**.
+
+**Quem vê o quê** (é a regra do HIST-03; nada novo foi aberto):
+
+| | Pastas | Membros da turma |
+|---|---|---|
+| Admin, presidente, qualquer cargo | todas | todos (quem tem cargo aparece em Diretoria, não em Membros) |
+| Membro com vínculo ativo (inclui ex-membro de conta mantida e veterano) | a(s) turma(s) dele | só os da(s) turma(s) dele |
+| Acesso extra à turma inteira | essa turma, aulas e materiais | **não vê nomes nem a contagem** (mostra "—") |
+| Desligado, ou conta sem vínculo e sem cargo | só "Geral e liberados" | nenhum |
+| Filtro desligado (como nasce) | todas | todos |
+
+A **diretoria** (quem tem cargo: diretor, colaborador, presidente, admin) é visível a todo logado, como já é nos perfis. Aulas e materiais são lidos direto pela RLS; as contagens saem só do que chegou.
+
+**Migration `20261227000002_hist02_historico.sql`** (só acrescenta duas funções; nenhuma tabela, regra ou dado muda): `public.historico_turmas()` (pastas que a pessoa abre e se vê as pessoas, repetindo `ve_conteudo`) e `public.historico_pessoas()` (ids de membros por turma e da diretoria). Existem porque `turma_membros` deixa o membro ler só o próprio vínculo; as funções são `security definer` com `search_path` fixo, só `authenticated` executa. Os nomes vêm de `profiles`, sob a regra de perfis. Sem a migration a tela mostra "Histórico indisponível" e o resto do site segue igual.
+
+Aplicar (depois da HIST-03): `migrations/20261227000002_hist02_historico.sql`, depois `auditoria/hist-02-confirmar.sql` (5 linhas `ok = true`). Desfazer: `reversao/20261227000002_hist02_historico.sql`. Testes: `testes/60_hist02_historico.sql` (29 verificações: membro, veterano, desligado, sem vínculo, acesso extra, vencido, revogado, diretor, presidente, admin, visitante). Regras da tela em `src/lib/historico.ts` (`src/lib/historico.test.ts`); hook `useHistorico`.
