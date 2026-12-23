@@ -30,12 +30,17 @@ create table if not exists public.envios_email (
     check (status in ('em_andamento', 'concluido', 'parcial', 'falha', 'interrompido')),
   criado_em timestamptz not null default now(),
   atualizado_em timestamptz not null default now(),
+  bloqueado_ate timestamptz,
   constraint envios_email_contas_ok check (processados <= total and enviados <= processados)
 );
 
 comment on table public.envios_email is
   'MAIL-02: log dos envios de e-mail em lotes. Sem o texto do e-mail. Gravado só pela função send-email';
 
+-- reserva do lote em curso (a função grava antes de mandar os e-mails; ver docs/emails/MAIL-02.md)
+alter table public.envios_email add column if not exists bloqueado_ate timestamptz;
+
+create index if not exists envios_email_conteudo on public.envios_email (conteudo_hash) where status in ('em_andamento', 'interrompido');
 create index if not exists envios_email_criado_em on public.envios_email (criado_em desc);
 
 alter table public.envios_email enable row level security;

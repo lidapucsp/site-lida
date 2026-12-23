@@ -10,9 +10,9 @@ Em `/admin`, aba **Comunicados**, a coordenação escolhe um modelo, preenche os
 2. **Modelo**: Aula da semana, Convite de evento/oficina, Lembrete, Resultado (aprovado / não aprovado), Materiais da aula, Comunicado geral.
 3. Preencha os campos (os obrigatórios têm `*`; links precisam começar com `https://`). O assunto é sugerido pelo modelo e pode ser trocado.
 4. Confira a **Prévia** (é gerada pelo mesmo código que monta o e-mail real).
-5. **Quem recebe**: todos os cadastrados; por cargo (e área); ou lista de e-mails colada (use para turma e para resultado do processo seletivo, uma pessoa por vez).
-6. **Enviar teste para mim**: manda o e-mail para o endereço da sua conta, com `[TESTE]` no assunto. Não entra no log nem conta no limite diário.
-7. Marque "Conferi a prévia e o teste", clique **Enviar** e confirme. A tela mostra o progresso. Se o Gmail avisar do limite ou a conexão cair, use **Retomar envio** (sem mexer no formulário): continua de onde parou, sem repetir quem já recebeu.
+5. **Quem recebe**: todos os cadastrados; por cargo (e área); ou lista de e-mails colada (use para turma). Os modelos de **resultado do processo seletivo** só aceitam lista de e-mails (a função recusa os outros), de preferência uma pessoa por envio.
+6. **Enviar teste para mim**: manda o e-mail para o endereço da sua conta, com `[TESTE]` no assunto. Entra no log (sem conteúdo), conta no limite diário e tem teto de 10 por hora por pessoa (`EMAIL_TETO_TESTES_HORA`).
+7. Marque "Conferi a prévia e o teste", clique **Enviar** e confirme. A tela mostra o progresso. Se o Gmail avisar do limite, a conexão cair ou a página for recarregada, o envio aparece no topo da tela em **Envios para retomar**, com o botão **Retomar** (continua de onde parou, sem repetir quem já recebeu). O conteúdo fica guardado no navegador (localStorage) para isso; se foi limpo, preencha de novo, exatamente igual, e use **Retomar envio**. Trocar de aba do painel não interrompe nada.
 
 Cada pessoa recebe **o seu próprio e-mail** ("Olá, Nome!"), sem ver os endereços das outras. Todo e-mail tem versão em texto puro e rodapé com o motivo do recebimento e o contato.
 
@@ -23,7 +23,7 @@ Cada pessoa recebe **o seu próprio e-mail** ("Olá, Nome!"), sem ver os endere�
 | Limite | Padrão | Segredo/variável da função |
 |---|---|---|
 | Destinatários por envio | 400 | `EMAIL_TETO_POR_ENVIO` (máx. 2000) |
-| E-mails nas últimas 24 h (soma de todos os envios) | 450 | `EMAIL_TETO_DIARIO` (máx. 2000) |
+| E-mails nas últimas 24 h (enviados + o que falta enviar dos envios em andamento + testes) | 450 | `EMAIL_TETO_DIARIO` (máx. 2000) |
 | E-mails por chamada da função (lote) | 25 | `EMAIL_TAMANHO_LOTE` |
 | Pausa entre e-mails | 600 ms | `EMAIL_PAUSA_MS` |
 | Tentativas por e-mail (falha temporária, com espera crescente) | 3 | `EMAIL_TENTATIVAS` |
@@ -35,7 +35,7 @@ Cada pessoa recebe **o seu próprio e-mail** ("Olá, Nome!"), sem ver os endere�
 - Todo campo é escapado antes de entrar no HTML; links só `http(s)`; o assunto não aceita quebra de linha.
 - **Log** (`envios_email`): modelo, assunto, um resumo (hash) do conteúdo, destinatários (e-mail e primeiro nome), contagens e falhas com motivo. **Não guarda o texto do e-mail nem os campos.** Só admin e presidente leem, e só a função grava.
 - O histórico antigo (`comunicados`) continua na aba **Histórico** e não recebe novos registros.
-- Limitação conhecida: dois cliques simultâneos em "Retomar" em abas diferentes podem repetir até um lote; a tela impede isso numa mesma aba.
+- **Sem duplicar:** antes de mandar qualquer e-mail de um lote, a função reserva o lote no banco (`bloqueado_ate`, por `orçamento + 60 s`); uma segunda chamada ao mesmo tempo recebe 409 e não envia nada. Um envio novo com o mesmo conteúdo de outro ainda em andamento ou interrompido (últimos 30 min) é recusado; quem criou recebe o caminho para retomar. Se a função cair no meio de um lote, a reserva vence sozinha e a retomada pode repetir, no pior caso, os e-mails desse lote que ainda não tinham sido registrados. Uma disputa rara de dois envios iguais criados no mesmo instante é resolvida pelo registro mais antigo.
 
 ## Configuração opcional da função (segredos do Supabase)
 

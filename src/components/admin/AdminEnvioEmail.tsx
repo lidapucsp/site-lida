@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -19,6 +20,22 @@ import {
 // quem são os destinatários e os limites é a função send-email (aqui é só a tela).
 
 type TipoDest = 'todos' | 'cargo' | 'manual'
+
+// O formulário fica guardado neste navegador (localStorage) para sobreviver a recarregar a página e a trocar de aba:
+// a função só deixa continuar um envio se o conteúdo for exatamente o mesmo.
+const CHAVE_RASCUNHO = 'lida.email.rascunho'
+interface Rascunho { modelo: string; campos: Record<string, string>; assunto: string }
+function lerRascunho(): Rascunho | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(CHAVE_RASCUNHO) ?? 'null')
+    return r && typeof r.modelo === 'string' && acharModelo(r.modelo) && typeof r.campos === 'object' ? r : null
+  } catch { return null }
+}
+const chaveEnvio = (id: string) => `lida.email.envio.${id}`
+interface Pendente {
+  id: string; modelo: string; assunto: string; total: number; processados: number; enviados: number
+  status: string; criado_em: string
+}
 
 const CARGOS = [
   { id: 'presidente', nome: 'Presidente' },
@@ -66,9 +83,12 @@ async function chamarFuncao(corpo: Record<string, unknown>) {
 
 export function AdminEnvioEmail({ onEnviado }: { onEnviado?: () => void }) {
   const { toast } = useToast()
-  const [modeloId, setModeloId] = useState(MODELOS[0].id)
-  const [campos, setCampos] = useState<Record<string, string>>({})
-  const [assunto, setAssunto] = useState('')
+  const { user } = useAuth()
+  const inicial = useMemo(() => lerRascunho(), [])
+  const [modeloId, setModeloId] = useState(inicial?.modelo ?? MODELOS[0].id)
+  const [campos, setCampos] = useState<Record<string, string>>(inicial?.campos ?? {})
+  const [assunto, setAssunto] = useState(inicial?.assunto ?? '')
+  const [pendentes, setPendentes] = useState<Pendente[]>([])
   const [tipoDest, setTipoDest] = useState<TipoDest>('todos')
   const [cargo, setCargo] = useState('diretor')
   const [area, setArea] = useState('todas')
@@ -80,6 +100,25 @@ export function AdminEnvioEmail({ onEnviado }: { onEnviado?: () => void }) {
   const parar = useRef(false)
 
   const modelo = acharModelo(modeloId)!
+
+  useEffect(() => {
+    try { localStorage.setItem(CHAVE_RASCUNHO, JSON.stringify({ modelo: modeloId, campos, assunto })) } catch { /* sem armazenamento */ }
+  }, [modeloId, campos, assunto])
+
+  // Envios meus em andamento ou interrompidos (a RLS já limita a leitura a admin e presidente)
+  const carregarPendentes = useCallback(async () => {
+    if (!user) return
+    const { data } = await supabase
+      .from('envios_email')
+      .select('id, modelo, assunto, total, processados, enviados, status, criado_em')
+      .eq('enviado_por', user.id)
+      .in('status', ['em_andamento', 'interrompido'])
+      .neq('modelo', 'teste')
+      .order('criado_em', { ascending: false })
+      .limit(5)
+    setPendentes((data ?? []) as Pendente[])
+  }, [user])
+  useEffect(() => { carregarPendentes() }, [carregarPendentes])
   const prep = useMemo(() => validarCampos(modelo, campos, assunto), [modelo, campos, assunto])
   const assuntoFinal = assunto.trim() || (prep.erros.length ? modelo.assunto(prep.campos) : prep.assunto)
 
@@ -119,7 +158,7 @@ export function AdminEnvioEmail({ onEnviado }: { onEnviado?: () => void }) {
   }
 
   // Chama a função lote a lote até terminar (ou até a função interromper por limite)
-  const enviar = async (retomarId?: string) => {
+  const enviar = async (retomarId?: string, conteudo?: Rascunho) => {
     if (!retomarId && !confirm(`Enviar "${assuntoFinal}" para ${destinoTexto}? Não dá para desfazer.`)) return
     setOcupado('envio')
     setErroEnvio(null)
@@ -127,12 +166,18 @@ export function AdminEnvioEmail({ onEnviado }: { onEnviado?: () => void }) {
     let envioId = retomarId
     try {
       for (;;) {
-        const r: Progresso = await chamarFuncao({ ...corpoBase, acao: 'enviar', destinatarios, envio_id: envioId })
+        const r: Progresso = await chamarFuncao({
+          ...(conteudo ? { modelo: conteudo.modelo, campos: conteudo.campos, assunto: conteudo.assunto.trim() || undefined } : corpoBase),
+          acao: 'enviar', destinatarios, envio_id: envioId,
+        })
         envioId = r.envio_id
         setProgresso(r)
+        try { localStorage.setItem(chaveEnvio(r.envio_id), JSON.stringify(conteudo ?? { modelo: modeloId, campos, assunto })) } catch { /* ok */ }
         if (r.concluido) {
           toast({ title: 'Envio concluído', description: `${r.enviados} de ${r.total} enviados${r.falhas_total ? `, ${r.falhas_total} com falha` : ''}.` })
           setConfirmou(false)
+          try { localStorage.removeItem(chaveEnvio(r.envio_id)) } catch { /* ok */ }
+          carregarPendentes()
           onEnviado?.()
           break
         }
@@ -151,6 +196,24 @@ export function AdminEnvioEmail({ onEnviado }: { onEnviado?: () => void }) {
       if (envioId) setProgresso((p) => p ?? { envio_id: envioId!, total: 0, processados: 0, enviados: 0, falhas_total: 0, falhas: [], concluido: false, interrompido: true })
     } finally {
       setOcupado(null)
+      carregarPendentes()
+    }
+  }
+
+  // Retomar um envio da lista (pode ser de outra sessão do navegador ou depois de recarregar a página)
+  const retomarPendente = async (p: Pendente) => {
+    setProgresso({ envio_id: p.id, total: p.total, processados: p.processados, enviados: p.enviados, falhas_total: 0, falhas: [], concluido: false, interrompido: true })
+    setErroEnvio(null)
+    let guardado: Rascunho | null = null
+    try { guardado = JSON.parse(localStorage.getItem(chaveEnvio(p.id)) ?? 'null') } catch { guardado = null }
+    if (guardado && acharModelo(guardado.modelo)) {
+      setModeloId(guardado.modelo); setCampos(guardado.campos); setAssunto(guardado.assunto)
+      setConfirmou(true)
+      await enviar(p.id, { modelo: guardado.modelo, campos: guardado.campos, assunto: guardado.assunto })
+    } else {
+      // Sem o conteúdo guardado: a pessoa preenche de novo, igual ao original, e clica em Retomar envio
+      if (acharModelo(p.modelo)) { setModeloId(p.modelo); setCampos({}); setAssunto(p.assunto) }
+      setErroEnvio(`Preencha o formulário com o mesmo conteúdo do envio "${p.assunto}" e clique em "Retomar envio". A função recusa se algo for diferente.`)
     }
   }
 
@@ -160,6 +223,23 @@ export function AdminEnvioEmail({ onEnviado }: { onEnviado?: () => void }) {
 
   return (
     <div className="space-y-6">
+      {pendentes.length > 0 && (
+        <Card className="border-amber-300 bg-amber-50">
+          <CardHeader>
+            <CardTitle className="text-navy text-lg">Envios para retomar</CardTitle>
+            <CardDescription>Estes envios pararam no meio (página recarregada, limite do Gmail ou falha de conexão). Retome em vez de enviar de novo, para ninguém receber duas vezes.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {pendentes.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="text-navy">{p.assunto} · {p.processados} de {p.total} ({p.status === 'interrompido' ? 'interrompido' : 'em andamento'})</span>
+                <Button size="sm" variant="outline" disabled={ocupado !== null} onClick={() => retomarPendente(p)}>Retomar</Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       <Card className="border-gold/20">
         <CardHeader>
           <CardTitle className="text-navy flex items-center gap-2"><Mail className="w-5 h-5" />Novo e-mail</CardTitle>

@@ -8,7 +8,7 @@ import { URL_SITE_PADRAO } from '../_shared/emailModelos.ts'
 // destinatários, conteúdo e limites são decididos AQUI, nunca pelo navegador.
 // Segredos/configuração (todos opcionais, menos os dois primeiros): ver docs/emails/MAIL-02.md
 //   GMAIL_EMAIL, GMAIL_PASSWORD, EMAIL_CONTATO, EMAIL_REPLY_TO, SITE_URL, URL_LINKEDIN_LIDA,
-//   EMAIL_TETO_POR_ENVIO, EMAIL_TETO_DIARIO, EMAIL_TAMANHO_LOTE, EMAIL_PAUSA_MS, EMAIL_TENTATIVAS, EMAIL_ORCAMENTO_MS
+//   EMAIL_TETO_POR_ENVIO, EMAIL_TETO_DIARIO, EMAIL_TAMANHO_LOTE, EMAIL_PAUSA_MS, EMAIL_TENTATIVAS, EMAIL_ORCAMENTO_MS, EMAIL_TETO_TESTES_HORA
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -86,11 +86,55 @@ serve(async (req) => {
         return (data ?? []).map((r: { pessoa_id: string }) => r.pessoa_id)
       },
 
-      async enviadosNasUltimas24h() {
+      // Já enviados + o que ainda falta dos envios abertos (reservado), para o teto diário não ser furado
+      async usoNasUltimas24h() {
         const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
-        const { data, error } = await supabaseAdmin.from('envios_email').select('enviados').gte('criado_em', desde)
+        const { data, error } = await supabaseAdmin
+          .from('envios_email').select('enviados, total, processados, status').gte('criado_em', desde)
         if (error) throw new Error('Falha ao ler o log de envios')
-        return (data ?? []).reduce((s: number, r: { enviados: number }) => s + (r.enviados ?? 0), 0)
+        return (data ?? []).reduce((s: number, r: { enviados: number; total: number; processados: number; status: string }) =>
+          s + (r.enviados ?? 0) + (r.status === 'em_andamento' || r.status === 'interrompido' ? Math.max(0, r.total - r.processados) : 0), 0)
+      },
+
+      async testesNaUltimaHora(userId) {
+        const desde = new Date(Date.now() - 3600 * 1000).toISOString()
+        const { count, error } = await supabaseAdmin
+          .from('envios_email').select('id', { count: 'exact', head: true })
+          .eq('modelo', 'teste').eq('enviado_por', userId).gte('criado_em', desde)
+        if (error) throw new Error('Falha ao ler o log de envios')
+        return count ?? 0
+      },
+
+      async acharConcorrente(hash, desdeMinutos) {
+        const desde = new Date(Date.now() - desdeMinutos * 60000).toISOString()
+        const { data, error } = await supabaseAdmin
+          .from('envios_email').select('*')
+          .eq('conteudo_hash', hash).in('status', ['em_andamento', 'interrompido']).gte('criado_em', desde)
+          .order('criado_em', { ascending: true }).order('id', { ascending: true }).limit(1)
+        if (error) throw new Error('Falha ao ler o log de envios')
+        return ((data ?? [])[0] as RegistroEnvio | undefined) ?? null
+      },
+
+      async descartarEnvio(id) {
+        const { error } = await supabaseAdmin.from('envios_email').delete().eq('id', id)
+        if (error) throw new Error('Falha ao descartar o envio duplicado')
+      },
+
+      // Reserva atômica: o UPDATE só acerta uma linha se ninguém tem a reserva (ou ela expirou)
+      async reservarLote(id, esperado, ateMs) {
+        const agora = new Date()
+        const { data, error } = await supabaseAdmin
+          .from('envios_email')
+          .update({ bloqueado_ate: new Date(agora.getTime() + ateMs).toISOString() })
+          .eq('id', id).eq('processados', esperado)
+          .or(`bloqueado_ate.is.null,bloqueado_ate.lt.${agora.toISOString()}`)
+          .select('id')
+        if (error) throw new Error('Falha ao reservar o lote')
+        return (data ?? []).length === 1
+      },
+
+      async liberarLote(id) {
+        await supabaseAdmin.from('envios_email').update({ bloqueado_ate: null }).eq('id', id)
       },
 
       async criarEnvio(r) {

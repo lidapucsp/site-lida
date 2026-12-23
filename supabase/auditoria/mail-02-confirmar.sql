@@ -19,7 +19,7 @@ select * from (
      where schemaname = 'public' and tablename = 'envios_email')
   union all
   select 5, 'as colunas do log existem',
-    (select count(*) = 13 from information_schema.columns
+    (select count(*) = 14 from information_schema.columns
      where table_schema = 'public' and table_name = 'envios_email')
   union all
   select 6, 'não há coluna para guardar o texto do e-mail',

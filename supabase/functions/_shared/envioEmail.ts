@@ -18,6 +18,8 @@ export interface ConfigEnvio {
   tentativas: number
   /** Tempo máximo gasto numa chamada, em ms (padrão 90 000; o limite do Supabase é maior) */
   orcamentoMs: number
+  /** Testes ("enviar para mim") por pessoa por hora (padrão 10) */
+  tetoTestesHora: number
 }
 
 export function lerConfig(get: (chave: string) => string | undefined): ConfigEnvio {
@@ -32,6 +34,7 @@ export function lerConfig(get: (chave: string) => string | undefined): ConfigEnv
     pausaMs: num('EMAIL_PAUSA_MS', 600, 0, 10000),
     tentativas: num('EMAIL_TENTATIVAS', 3, 1, 5),
     orcamentoMs: num('EMAIL_ORCAMENTO_MS', 90000, 5000, 300000),
+    tetoTestesHora: num('EMAIL_TETO_TESTES_HORA', 10, 1, 100),
   }
 }
 
@@ -170,6 +173,8 @@ export interface RegistroEnvio {
   enviados: number
   falhas: Falha[]
   status: 'em_andamento' | 'concluido' | 'parcial' | 'falha' | 'interrompido'
+  /** Reserva do lote em curso: enquanto no futuro, outra chamada não envia este envio */
+  bloqueado_ate?: string | null
 }
 
 export interface DepsEnvio {
@@ -181,7 +186,18 @@ export interface DepsEnvio {
   smtp: Smtp
   listarUsuarios(): Promise<Usuario[]>
   pessoasComCargo(cargo: string, areaId?: string): Promise<string[]>
-  enviadosNasUltimas24h(): Promise<number>
+  /** E-mails das últimas 24 h: já enviados + ainda por enviar dos envios em andamento/interrompidos (e testes) */
+  usoNasUltimas24h(): Promise<number>
+  /** Testes feitos por esta pessoa na última hora */
+  testesNaUltimaHora(userId: string): Promise<number>
+  /** Envio igual (mesmo conteúdo) em andamento ou interrompido, criado nos últimos minutos; o mais antigo */
+  acharConcorrente(hash: string, desdeMinutos: number): Promise<RegistroEnvio | null>
+  /** Apaga um registro recém-criado que perdeu a disputa com outro igual */
+  descartarEnvio(id: string): Promise<void>
+  /** Reserva o lote ANTES de enviar: só dá certo se `processados` é o esperado e ninguém tem a reserva */
+  reservarLote(id: string, processadosEsperado: number, ateMs: number): Promise<boolean>
+  /** Solta a reserva (erro inesperado no meio do lote) */
+  liberarLote(id: string): Promise<void>
   criarEnvio(r: Omit<RegistroEnvio, 'id'>): Promise<string>
   carregarEnvio(id: string): Promise<RegistroEnvio | null>
   /** Atualiza só se `processados` ainda for o esperado (evita duas chamadas ao mesmo tempo). Devolve se atualizou. */
@@ -207,6 +223,19 @@ async function resumo(texto: string): Promise<string> {
 }
 
 const FALHAS_MAX = 200
+/** Janela (minutos) em que um envio igual ainda em andamento bloqueia um novo */
+export const JANELA_DUPLICADO_MIN = 30
+
+function conflitoDuplicado(igual: RegistroEnvio, userId: string): RespostaEnvio {
+  const meu = igual.enviado_por === userId
+  return erro(
+    409,
+    meu
+      ? 'Já existe um envio igual em andamento. Use "Retomar envio" na lista de envios pendentes, sem criar outro.'
+      : 'Outra pessoa já tem um envio igual em andamento. Aguarde terminar.',
+    meu ? { envio_id: igual.id, duplicado: true } : { duplicado: true },
+  )
+}
 
 function respostaProgresso(r: RegistroEnvio, interrompidoMotivo?: string): RespostaEnvio {
   const concluido = r.status !== 'em_andamento' && r.status !== 'interrompido'
@@ -244,12 +273,21 @@ export async function tratarEnvio(body: unknown, deps: DepsEnvio): Promise<Respo
   // ---- teste: só para quem chamou ----
   if (acao === 'teste') {
     if (!deps.userEmail || !emailValido(deps.userEmail)) return erro(400, 'Sua conta não tem e-mail válido para o teste')
+    if ((await deps.testesNaUltimaHora(deps.userId)) >= deps.config.tetoTestesHora) {
+      return erro(429, `Limite de testes: no máximo ${deps.config.tetoTestesHora} por hora. Tente mais tarde.`)
+    }
     const msg = gerarPara({ n: primeiroNome(deps.userNome) })
     try {
       await deps.smtp.enviar({ para: deps.userEmail, assunto: `[TESTE] ${msg.assunto}`, texto: msg.texto, html: msg.html })
     } catch (e) {
       return erro(502, `Não foi possível enviar o teste: ${classificarErro(e).motivo}`)
     }
+    // O teste também é um e-mail real: entra no log (sem conteúdo) e conta no limite diário e no limite por hora
+    await deps.criarEnvio({
+      enviado_por: deps.userId, modelo: 'teste', assunto: msg.assunto.slice(0, 200),
+      conteudo_hash: await resumo(`teste:${Date.now()}:${deps.userId}`), destinatarios: [], total: 1, processados: 1,
+      enviados: 1, falhas: [], status: 'concluido',
+    })
     return { status: 200, corpo: { success: true, message: 'Teste enviado para o seu e-mail' } }
   }
 
@@ -268,6 +306,12 @@ export async function tratarEnvio(body: unknown, deps: DepsEnvio): Promise<Respo
     }
   } else {
     const spec = (b.destinatarios && typeof b.destinatarios === 'object' ? b.destinatarios : {}) as Record<string, unknown>
+    if (modelo.id.startsWith('resultado_') && spec.tipo !== 'manual') {
+      return erro(400, 'Resultado do processo seletivo só pode ser enviado por lista de e-mails (uma pessoa por envio).')
+    }
+    // Já existe um envio igual em andamento? Não cria outro (evita duplicar por clique duplo, outra aba ou outra pessoa)
+    const igual = await deps.acharConcorrente(hash, JANELA_DUPLICADO_MIN)
+    if (igual) return conflitoDuplicado(igual, deps.userId)
     let candidatos: { email: string | null; nome: string | null }[] = []
     if (spec.tipo === 'todos') {
       candidatos = await deps.listarUsuarios()
@@ -293,9 +337,9 @@ export async function tratarEnvio(body: unknown, deps: DepsEnvio): Promise<Respo
     if (validos.length > deps.config.tetoPorEnvio) {
       return erro(400, `São ${validos.length} destinatários e o máximo por envio é ${deps.config.tetoPorEnvio}. Divida em grupos menores.`)
     }
-    const hoje = await deps.enviadosNasUltimas24h()
+    const hoje = await deps.usoNasUltimas24h()
     if (hoje + validos.length > deps.config.tetoDiario) {
-      return erro(429, `Limite diário: já foram ${hoje} e-mails nas últimas 24 h e este envio tem ${validos.length} (teto ${deps.config.tetoDiario}). Tente mais tarde ou reduza a lista.`)
+      return erro(429, `Limite diário: já foram (ou estão reservados) ${hoje} e-mails nas últimas 24 h e este envio tem ${validos.length} (teto ${deps.config.tetoDiario}). Tente mais tarde ou reduza a lista.`)
     }
 
     const novo: Omit<RegistroEnvio, 'id'> = {
@@ -312,17 +356,33 @@ export async function tratarEnvio(body: unknown, deps: DepsEnvio): Promise<Respo
     }
     const id = await deps.criarEnvio(novo)
     registro = { id, ...novo }
+    // Duas chamadas ao mesmo tempo podem passar pela checagem acima: vale o registro mais antigo, o outro some
+    const primeiro = await deps.acharConcorrente(hash, JANELA_DUPLICADO_MIN)
+    if (primeiro && primeiro.id !== id) {
+      await deps.descartarEnvio(id)
+      return conflitoDuplicado(primeiro, deps.userId)
+    }
   }
 
-  const r = await enviarLote({
-    destinatarios: registro.destinatarios,
-    inicio: registro.processados,
-    config: deps.config,
-    smtp: deps.smtp,
-    gerar: (d) => gerarPara(d),
-    dormir: deps.dormir,
-    agora: deps.agora,
-  })
+  // Reserva o lote ANTES de mandar qualquer e-mail: uma segunda chamada ao mesmo tempo é recusada aqui
+  const reservou = await deps.reservarLote(registro.id, registro.processados, deps.config.orcamentoMs + 60000)
+  if (!reservou) return erro(409, 'Outra chamada está processando este envio. Aguarde e tente de novo.')
+
+  let r: ResultadoLote
+  try {
+    r = await enviarLote({
+      destinatarios: registro.destinatarios,
+      inicio: registro.processados,
+      config: deps.config,
+      smtp: deps.smtp,
+      gerar: (d) => gerarPara(d),
+      dormir: deps.dormir,
+      agora: deps.agora,
+    })
+  } catch (e) {
+    await deps.liberarLote(registro.id)
+    throw e
+  }
 
   const falhas = [...registro.falhas, ...r.falhas].slice(0, FALHAS_MAX)
   const falhasTotal = registro.falhas.length + r.falhas.length
@@ -333,8 +393,8 @@ export async function tratarEnvio(body: unknown, deps: DepsEnvio): Promise<Respo
     : falhasTotal === 0 ? 'concluido'
     : enviados === 0 ? 'falha'
     : 'parcial'
-  const patch = { processados: r.processados, enviados, falhas, status }
+  const patch = { processados: r.processados, enviados, falhas, status, bloqueado_ate: null }
   const gravou = await deps.atualizarEnvio(registro.id, registro.processados, patch)
-  if (!gravou) return erro(409, 'Outra chamada está processando este envio. Aguarde e tente de novo.')
+  if (!gravou) return erro(409, 'Não foi possível gravar o progresso (reserva expirada). Use "Retomar envio".')
   return respostaProgresso({ ...registro, ...patch }, r.motivoInterrupcao)
 }

@@ -137,7 +137,7 @@ export function AdminComunicados() {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="enviar" className="mt-6">
+        <TabsContent value="enviar" forceMount className="mt-6 data-[state=inactive]:hidden">
           <AdminEnvioEmail onEnviado={fetchComunicados} />
         </TabsContent>
 

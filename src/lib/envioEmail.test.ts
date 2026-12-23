@@ -5,7 +5,7 @@ import {
   type DepsEnvio, type RegistroEnvio, type Smtp,
 } from '../../supabase/functions/_shared/envioEmail'
 
-const config = { tetoPorEnvio: 10, tetoDiario: 15, tamanhoLote: 3, pausaMs: 0, tentativas: 3, orcamentoMs: 90000 }
+const config = { tetoPorEnvio: 10, tetoDiario: 15, tamanhoLote: 3, pausaMs: 0, tentativas: 3, orcamentoMs: 90000, tetoTestesHora: 2 }
 const campos = { titulo: 'Recesso', paragrafo_1: 'Aviso fictício.', assinatura: 'Ana Teste' }
 const corpoBase = { acao: 'enviar', modelo: 'comunicado', campos, destinatarios: { tipo: 'manual', emails: '' } }
 
@@ -15,6 +15,7 @@ function criar(opcoes: { falhar?: Record<string, string[]>; usuarios?: { id: str
   const smtp: Smtp = {
     async enviar(m) {
       tentativas[m.para] = (tentativas[m.para] ?? 0) + 1
+      await new Promise((r) => setTimeout(r, 1)) // dá chance a uma segunda chamada paralela de entrar no meio
       const erros = opcoes.falhar?.[m.para]
       if (erros && tentativas[m.para] <= erros.length) throw new Error(erros[tentativas[m.para] - 1])
       enviados.push(m)
@@ -27,7 +28,19 @@ function criar(opcoes: { falhar?: Record<string, string[]>; usuarios?: { id: str
     smtp,
     listarUsuarios: async () => opcoes.usuarios ?? [],
     pessoasComCargo: async (cargo, area) => (cargo === 'diretor' && area === 'academico' ? ['p1'] : []),
-    enviadosNasUltimas24h: async () => opcoes.enviadosHoje ?? 0,
+    usoNasUltimas24h: async () => (opcoes.enviadosHoje ?? 0) + [...registros.values()]
+      .filter((r) => r.status === 'em_andamento' || r.status === 'interrompido').reduce((n, r) => n + r.total - r.processados, 0),
+    testesNaUltimaHora: async (u) => [...registros.values()].filter((r) => r.modelo === 'teste' && r.enviado_por === u).length,
+    acharConcorrente: async (hash) => [...registros.values()]
+      .find((r) => r.conteudo_hash === hash && (r.status === 'em_andamento' || r.status === 'interrompido')) ?? null,
+    descartarEnvio: async (id) => { registros.delete(id) },
+    reservarLote: async (id, esperado) => {
+      const r = registros.get(id)
+      if (!r || r.processados !== esperado || r.bloqueado_ate) return false
+      registros.set(id, { ...r, bloqueado_ate: 'reservado' })
+      return true
+    },
+    liberarLote: async (id) => { registros.set(id, { ...registros.get(id)!, bloqueado_ate: null }) },
     criarEnvio: async (r) => { const id = `e${registros.size + 1}`; registros.set(id, { id, ...r }); return id },
     carregarEnvio: async (id) => registros.get(id) ?? null,
     atualizarEnvio: async (id, esperado, patch) => {
@@ -187,7 +200,93 @@ describe('tratarEnvio', () => {
     expect(enviados).toHaveLength(1)
     expect(enviados[0].para).toBe('eu@exemplo.test')
     expect(enviados[0].assunto).toMatch(/^\[TESTE\] /)
-    expect(registros.size).toBe(0)
+    // o teste vai para o log (sem conteúdo) e conta nos limites
+    expect([...registros.values()].map((r) => r.modelo)).toEqual(['teste'])
+  })
+
+  it('teste tem teto por hora', async () => {
+    const { deps, enviados } = criar()
+    const t = () => tratarEnvio({ ...manual('a@x.com'), acao: 'teste' }, deps)
+    expect((await t()).status).toBe(200)
+    expect((await t()).status).toBe(200)
+    expect((await t()).status).toBe(429)
+    expect(enviados).toHaveLength(2)
+  })
+
+  it('resultado do processo seletivo só por lista manual', async () => {
+    const usuarios = [{ id: 'p1', email: 'a@x.com', nome: 'Ana' }]
+    const { deps, enviados } = criar({ usuarios })
+    const c = {
+      edicao: '2027.1', prazo_confirmacao: '10/02', data_primeira_reuniao: '15/02', horario_primeira_reuniao: '19h',
+      local_ou_plataforma: 'Sala', link_boas_vindas: 'https://exemplo.test/bv', assinatura: 'Ana',
+    }
+    const todos = await tratarEnvio({ acao: 'enviar', modelo: 'resultado_aprovado', campos: c, destinatarios: { tipo: 'todos' } }, deps)
+    expect(todos.status).toBe(400)
+    expect(enviados).toHaveLength(0)
+    const manualOk = await tratarEnvio({ acao: 'enviar', modelo: 'resultado_aprovado', campos: c, destinatarios: { tipo: 'manual', emails: 'a@x.com' } }, deps)
+    expect(manualOk.status).toBe(200)
+  })
+
+  it('o teto diário conta o que ainda falta enviar dos envios em andamento', async () => {
+    const { deps } = criar()
+    const emails = Array.from({ length: 10 }, (_, i) => `p${i}@x.com`).join(',')
+    const r1 = await tratarEnvio(manual(emails), deps) // 10 reservados, 3 enviados
+    expect(r1.corpo).toMatchObject({ concluido: false })
+    // faltam 7 + 10 novos = 17 > 15
+    const outro = await tratarEnvio(manual(emails, { campos: { ...campos, titulo: 'Outro aviso' } }), deps)
+    expect(outro.status).toBe(429)
+  })
+
+  it('duas chamadas ao mesmo tempo para continuar o mesmo envio não repetem e-mails', async () => {
+    const { deps, enviados } = criar()
+    const emails = Array.from({ length: 7 }, (_, i) => `p${i}@x.com`).join(',')
+    const r = await tratarEnvio(manual(emails), deps)
+    const id = r.corpo.envio_id as string
+    const [a, b] = await Promise.all([
+      tratarEnvio(manual(emails, { envio_id: id }), deps),
+      tratarEnvio(manual(emails, { envio_id: id }), deps),
+    ])
+    expect([a.status, b.status].sort()).toEqual([200, 409])
+    const por = new Map<string, number>()
+    for (const m of enviados) por.set(m.para, (por.get(m.para) ?? 0) + 1)
+    expect([...por.values()].every((n) => n === 1)).toBe(true)
+    expect(enviados).toHaveLength(6) // 3 do primeiro lote + 3 de UMA das chamadas
+  })
+
+  it('a reserva é solta se o lote falhar de forma inesperada', async () => {
+    const { deps, registros } = criar()
+    const r = await tratarEnvio(manual('a@x.com,b@x.com,c@x.com,d@x.com'), deps)
+    const id = r.corpo.envio_id as string
+    const quebrado = { ...deps, smtp: { enviar: async () => { throw new TypeError('bug') } }, config: { ...config, tentativas: 1 } }
+    // erro de SMTP comum é só falha do destinatário; para simular um bug de verdade, quebra a geração do e-mail
+    const comBug = { ...quebrado, ctx: undefined as unknown as DepsEnvio['ctx'] }
+    await expect(tratarEnvio(manual('a@x.com,b@x.com,c@x.com,d@x.com', { envio_id: id }), comBug)).rejects.toThrow()
+    expect(registros.get(id)!.bloqueado_ate).toBeNull()
+    expect((await tratarEnvio(manual('a@x.com,b@x.com,c@x.com,d@x.com', { envio_id: id }), deps)).status).toBe(200)
+  })
+
+  it('não cria um segundo envio com o mesmo conteúdo enquanto o primeiro está em andamento', async () => {
+    const { deps, enviados, registros } = criar()
+    const emails = Array.from({ length: 7 }, (_, i) => `p${i}@x.com`).join(',')
+    const r1 = await tratarEnvio(manual(emails), deps)
+    const r2 = await tratarEnvio(manual(emails), deps) // "clicar Enviar de novo"
+    expect(r2.status).toBe(409)
+    expect(r2.corpo).toMatchObject({ duplicado: true, envio_id: r1.corpo.envio_id })
+    expect(registros.size).toBe(1)
+    expect(enviados).toHaveLength(3)
+    // outra pessoa não recebe o id do envio alheio
+    const r3 = await tratarEnvio(manual(emails), { ...deps, userId: 'u2' })
+    expect(r3.status).toBe(409)
+    expect(r3.corpo.envio_id).toBeUndefined()
+  })
+
+  it('dois envios iguais disputando ao mesmo tempo: só um segue', async () => {
+    const { deps, enviados, registros } = criar()
+    const emails = Array.from({ length: 3 }, (_, i) => `p${i}@x.com`).join(',')
+    const [a, b] = await Promise.all([tratarEnvio(manual(emails), deps), tratarEnvio(manual(emails), deps)])
+    expect([a.status, b.status].sort()).toEqual([200, 409])
+    expect(registros.size).toBe(1)
+    expect(enviados).toHaveLength(3)
   })
 
   it('continuar exige ser o mesmo autor e o mesmo conteúdo', async () => {

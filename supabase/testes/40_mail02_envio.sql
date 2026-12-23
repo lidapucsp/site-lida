@@ -78,3 +78,17 @@ reset role;
 -- Contas inconsistentes são recusadas pelo banco
 select teste.nega($$ insert into public.envios_email (modelo, assunto, conteudo_hash, total, processados) values ('x', 'y', repeat('a', 64), 1, 2) $$, 'processados maior que o total', '23514');
 select teste.nega($$ insert into public.envios_email (modelo, assunto, conteudo_hash, total, status) values ('x', 'y', repeat('a', 64), 1, 'qualquer') $$, 'status inválido', '23514');
+
+-- Reserva do lote: o UPDATE condicional só vale para uma chamada por vez (é o que a função send-email faz antes do SMTP)
+create function teste.reserva(p_id uuid, p_esperado int) returns int language plpgsql as $$
+declare n int;
+begin
+  update public.envios_email set bloqueado_ate = now() + interval '3 minutes'
+   where id = p_id and processados = p_esperado and (bloqueado_ate is null or bloqueado_ate < now());
+  get diagnostics n = row_count; return n;
+end $$;
+select teste.ok(teste.reserva((select id from public.envios_email limit 1), 0) = 1, 'primeira chamada reserva o lote');
+select teste.ok(teste.reserva((select id from public.envios_email limit 1), 0) = 0, 'segunda chamada ao mesmo tempo não reserva');
+update public.envios_email set bloqueado_ate = now() - interval '1 minute';
+select teste.ok(teste.reserva((select id from public.envios_email limit 1), 0) = 1, 'reserva vencida pode ser retomada');
+select teste.ok(teste.reserva((select id from public.envios_email limit 1), 5) = 0, 'processados diferente do esperado não reserva');
