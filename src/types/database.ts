@@ -465,6 +465,27 @@ export interface Database {
         }
         Relationships: []
       }
+      // MAIL-02: log dos envios em lotes (só leitura pelo painel; grava a função send-email)
+      envios_email: {
+        Row: {
+          id: string
+          enviado_por: string | null
+          modelo: string
+          assunto: string
+          conteudo_hash: string
+          destinatarios: { e: string; n?: string }[]
+          total: number
+          processados: number
+          enviados: number
+          falhas: { e: string; m: string }[]
+          status: 'em_andamento' | 'concluido' | 'parcial' | 'falha' | 'interrompido'
+          criado_em: string
+          atualizado_em: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       contatos: {
         Row: {
           id: string

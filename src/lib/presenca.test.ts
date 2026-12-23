@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { fimPadrao, montarXlsx, validarLink, inicioPadrao, mensagemDeErro, montarCsv, percentual, podeMarcarPresenca, podeVerPresenca } from './presenca'
 
 const cargo = (c: 'admin' | 'presidente' | 'diretor' | 'colaborador', area: string | null = null) =>
@@ -62,6 +62,12 @@ describe('presença', () => {
     for (const ruim of ['javascript:alert(1)', 'ftp://x.com', 'https://x.com/a b', 'drive.google.com', 'data:text/html,x'])
       expect(validarLink(ruim).ok).toBe(false)
   })
+  // O exceljs é carregado sob demanda (~3,5 s a frio, mais com a máquina ocupada). Carregar aqui, com prazo
+  // próprio, tira esse custo do cronômetro do teste, que passa a medir só a geração do arquivo.
+  beforeAll(async () => {
+    await import('exceljs')
+  }, 60000)
+
   it('Excel: gera um .xlsx de verdade, com texto seguro', async () => {
     const blob = await montarXlsx(
       [{ aprovado_id: 'a', nome: '=1+1', termo_assinado: true, link_termo: 'https://x.com/a' }],

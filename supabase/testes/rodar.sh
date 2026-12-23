@@ -29,6 +29,7 @@ M5=20261222000000_reu01_reunioes_internas.sql
 M6=20261222000001_pres01_presenca.sql
 M7=20261223000000_reu02_participantes_encaminhamentos.sql
 M8=20261224000001_tar04_redistribuicao_prazos.sql
+M9=20261224000002_mail02_envio.sql
 
 echo "== Supabase simulado"
 sql -f "$RAIZ/testes/00_supabase_simulado.sql"
@@ -45,6 +46,7 @@ for _ in 1 2; do
   sql -f "$RAIZ/migrations/$M6" >/dev/null
   sql -f "$RAIZ/migrations/$M7" >/dev/null
   sql -f "$RAIZ/migrations/$M8" >/dev/null
+  sql -f "$RAIZ/migrations/$M9" >/dev/null
 done
 
 echo "== Consulta de confirmação (tudo deve ser t)"
@@ -66,6 +68,11 @@ echo "== PRES-01: consulta de confirmação (tudo deve ser t)"
 CONFIRMA7="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/pres-01-confirmar.sql")"
 echo "$CONFIRMA7"
 if echo "$CONFIRMA7" | grep -qv '| t$'; then echo "Confirmação PRES-01 falhou"; exit 1; fi
+
+echo "== MAIL-02: consulta de confirmação (tudo deve ser t)"
+CONFIRMA8="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/mail-02-confirmar.sql")"
+echo "$CONFIRMA8"
+if echo "$CONFIRMA8" | grep -qv '| t$'; then echo "Confirmação MAIL-02 falhou"; exit 1; fi
 
 echo "== Sobra da versão antiga: a confirmação acusa e reaplicar resolve"
 sql -c 'create policy "Admin gerencia cargos" on public.pessoas_cargos for all to authenticated using (true)'
@@ -163,6 +170,8 @@ sql -f "$RAIZ/migrations/$M8" >/dev/null
 echo "ok"
 
 echo "== Reversão e reaplicação"
+sql -f "$RAIZ/reversao/$M9" >/dev/null
+if [ "$(sql -t -A -c "select count(*) from pg_class where relname = 'envios_email'")" != "0" ]; then echo "A reversão MAIL-02 deixou sobras"; exit 1; fi
 sql -f "$RAIZ/reversao/$M8" >/dev/null
 sql -f "$RAIZ/reversao/$M6" >/dev/null
 sql -f "$RAIZ/reversao/$M7" >/dev/null
@@ -184,6 +193,7 @@ sql -f "$RAIZ/migrations/$M5" >/dev/null
 sql -f "$RAIZ/migrations/$M6" >/dev/null
 sql -f "$RAIZ/migrations/$M7" >/dev/null
 sql -f "$RAIZ/migrations/$M8" >/dev/null
+sql -f "$RAIZ/migrations/$M9" >/dev/null
 echo "ok"
 
 echo "== Regras por cargo (quadro)"
@@ -213,3 +223,10 @@ echo "== Regras por cargo (repasse de tarefas)"
 sql -o /dev/null -f "$RAIZ/testes/40_repasse_tarefas.sql"
 echo "(sem falhas)"
 echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
+sql -c 'drop schema teste cascade' >/dev/null
+
+echo "== Regras por cargo (log de envios de e-mail)"
+sql -o /dev/null -f "$RAIZ/testes/40_mail02_envio.sql"
+echo "(sem falhas)"
+echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
+sql -c 'drop schema teste cascade' >/dev/null
