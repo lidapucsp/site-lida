@@ -1294,7 +1294,7 @@ export interface Database {
         Update: Record<string, never>
         Relationships: []
       }
-      // PRES-01 (migration 20261222000000): presença das aulas e oficinas. Só chaves e carimbo, sem dados pessoais.
+      // PRES-01 (migration 20261222000001): presença das aulas e oficinas. Só chaves e carimbo, sem dados pessoais.
       // Marcar e desmarcar: Administrativo, Acadêmico, presidente e admin. Ver: qualquer cargo.
       presencas: {
         Row: {
