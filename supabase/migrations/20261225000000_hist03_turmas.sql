@@ -178,7 +178,8 @@ returns boolean language sql stable security definer set search_path = public, p
     -- Ecossistema: quem está na mesma equipe vê os nomes (equipes e chat), seja de que turma for
     or exists (select 1 from public.membros_equipe a
                join public.membros_equipe b on b.equipe_id = a.equipe_id
-               where a.user_id = auth.uid() and b.user_id = p_pessoa))
+               where a.user_id = auth.uid() and b.user_id = p_pessoa
+                 and a.ativo is not false and b.ativo is not false))
 $$;
 
 -- palavras de um nome, sem acento, sem "de/da/do" (para sugerir o vínculo)
@@ -350,7 +351,7 @@ begin
     for r in select policyname from pg_policies
              where schemaname = 'public' and tablename = t and cmd = 'SELECT'
                and lida_interno.politica_aberta(qual)
-               and (roles && array['authenticated', 'public', 'anon']::name[])
+               and (roles && array['authenticated', 'public']::name[])
     loop
       execute format('drop policy %I on public.%I', r.policyname, t);
       apagadas := apagadas + 1;
