@@ -30,6 +30,7 @@ M6=20261222000001_pres01_presenca.sql
 M7=20261223000000_reu02_participantes_encaminhamentos.sql
 M8=20261224000001_tar04_redistribuicao_prazos.sql
 M9=20261224000002_mail02_envio.sql
+M10=20261226000000_auto02_certificados.sql
 
 echo "== Supabase simulado"
 sql -f "$RAIZ/testes/00_supabase_simulado.sql"
@@ -47,6 +48,7 @@ for _ in 1 2; do
   sql -f "$RAIZ/migrations/$M7" >/dev/null
   sql -f "$RAIZ/migrations/$M8" >/dev/null
   sql -f "$RAIZ/migrations/$M9" >/dev/null
+  sql -f "$RAIZ/migrations/$M10" >/dev/null
 done
 
 echo "== Consulta de confirmação (tudo deve ser t)"
@@ -73,6 +75,11 @@ echo "== MAIL-02: consulta de confirmação (tudo deve ser t)"
 CONFIRMA8="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/mail-02-confirmar.sql")"
 echo "$CONFIRMA8"
 if echo "$CONFIRMA8" | grep -qv '| t$'; then echo "Confirmação MAIL-02 falhou"; exit 1; fi
+
+echo "== AUTO-02: consulta de confirmação (tudo deve ser t)"
+CONFIRMA10="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/auto-02-confirmar.sql")"
+echo "$CONFIRMA10"
+if echo "$CONFIRMA10" | grep -qv '| t$'; then echo "Confirmação AUTO-02 falhou"; exit 1; fi
 
 echo "== Sobra da versão antiga: a confirmação acusa e reaplicar resolve"
 sql -c 'create policy "Admin gerencia cargos" on public.pessoas_cargos for all to authenticated using (true)'
@@ -144,6 +151,7 @@ sql -f "$RAIZ/migrations/$M7" >/dev/null
 echo "ok"
 
 echo "== PRES-01: reversão remove só o que criou"
+sql -f "$RAIZ/reversao/$M10" >/dev/null  # o AUTO-02 depende da presença
 sql -f "$RAIZ/reversao/$M6" >/dev/null
 RESTO7="$(sql -t -A <<'SQL'
 select (select count(*) from pg_class where relname in ('presencas', 'presenca_termos'))
@@ -153,6 +161,7 @@ SQL
 )"
 if [ "$RESTO7" != "0" ]; then echo "A reversão PRES-01 deixou sobras ou tirou demais: $RESTO7"; exit 1; fi
 sql -f "$RAIZ/migrations/$M6" >/dev/null
+sql -f "$RAIZ/migrations/$M10" >/dev/null
 echo "ok"
 
 echo "== TAR-04: confirmação e reversão (tira só as colunas, o gatilho e as funções novas)"
@@ -169,7 +178,22 @@ if [ "$RESTO9" != "0" ]; then echo "A reversão TAR-04 deixou sobras ou tirou de
 sql -f "$RAIZ/migrations/$M8" >/dev/null
 echo "ok"
 
+echo "== AUTO-02: reversão remove só o que criou, e reaplicar funciona"
+sql -f "$RAIZ/reversao/$M10" >/dev/null
+RESTO10="$(sql -t -A <<'SQL'
+select (select count(*) from pg_class where relname in ('certificados', 'certificado_assinaturas', 'certificado_fundos'))
+  + (select count(*) from pg_proc where proname in ('emitir_certificados', 'verificar_certificado', 'pode_gerir_certificados'))
+  + (select count(*) from pg_policies where policyname like 'Certificados arquivos:%')
+  + (select count(*) from storage.buckets where id = 'certificados')
+  + (select 1 - count(*) from pg_class where relname = 'presencas')
+SQL
+)"
+if [ "$RESTO10" != "0" ]; then echo "A reversão AUTO-02 deixou sobras ou tirou demais: $RESTO10"; exit 1; fi
+sql -f "$RAIZ/migrations/$M10" >/dev/null
+echo "ok"
+
 echo "== Reversão e reaplicação"
+sql -f "$RAIZ/reversao/$M10" >/dev/null
 sql -f "$RAIZ/reversao/$M9" >/dev/null
 if [ "$(sql -t -A -c "select count(*) from pg_class where relname = 'envios_email'")" != "0" ]; then echo "A reversão MAIL-02 deixou sobras"; exit 1; fi
 sql -f "$RAIZ/reversao/$M8" >/dev/null
@@ -194,6 +218,7 @@ sql -f "$RAIZ/migrations/$M6" >/dev/null
 sql -f "$RAIZ/migrations/$M7" >/dev/null
 sql -f "$RAIZ/migrations/$M8" >/dev/null
 sql -f "$RAIZ/migrations/$M9" >/dev/null
+sql -f "$RAIZ/migrations/$M10" >/dev/null
 echo "ok"
 
 echo "== Regras por cargo (quadro)"
@@ -227,6 +252,12 @@ sql -c 'drop schema teste cascade' >/dev/null
 
 echo "== Regras por cargo (log de envios de e-mail)"
 sql -o /dev/null -f "$RAIZ/testes/40_mail02_envio.sql"
+echo "(sem falhas)"
+echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
+sql -c 'drop schema teste cascade' >/dev/null
+
+echo "== Regras por cargo (certificados)"
+sql -o /dev/null -f "$RAIZ/testes/50_certificados.sql"
 echo "(sem falhas)"
 echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
 sql -c 'drop schema teste cascade' >/dev/null
