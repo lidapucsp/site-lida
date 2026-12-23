@@ -83,14 +83,22 @@ describe('aviso de tarefa por e-mail (TAR-07)', () => {
     }
   })
 
-  it('respeita o teto diário do MAIL-02', async () => {
+  it('respeita o teto diário do MAIL-02 e desfaz a reserva', async () => {
     const t = criar(boa, {}, 15)
     const r = await tratarAvisoTarefa({ tarefa_id: TAREFA }, t.deps)
     expect(r.status).toBe(429)
-    expect(t.reservas).toHaveLength(0)
+    expect(t.cancelados).toEqual([7])
     expect(t.enviados).toHaveLength(0)
     // com folga de 1, passa
     expect((await tratarAvisoTarefa({ tarefa_id: TAREFA }, criar(boa, {}, 14).deps)).status).toBe(200)
+  })
+
+  it('sem permissão, o teto diário estourado não aparece: vale 403, não 429', async () => {
+    const t = criar({ ok: false, codigo: 'sem_permissao', motivo: 'Só a direção' }, {}, 99)
+    const r = await tratarAvisoTarefa({ tarefa_id: TAREFA }, t.deps)
+    expect(r.status).toBe(403)
+    expect(JSON.stringify(r.corpo)).not.toContain('Limite diário')
+    expect(t.cancelados).toHaveLength(0)
   })
 
   it('se o SMTP falha, desfaz a reserva (não trava os 10 minutos) e não loga', async () => {

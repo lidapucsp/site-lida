@@ -49,11 +49,6 @@ export async function tratarAvisoTarefa(body: unknown, deps: DepsAviso): Promise
   const tarefaId = typeof b.tarefa_id === 'string' ? b.tarefa_id.trim() : ''
   if (!RE_UUID.test(tarefaId)) return erro(400, 'Tarefa inválida')
 
-  // Teto diário do MAIL-02: o aviso também gasta do limite do Gmail
-  if ((await deps.usoNasUltimas24h()) + 1 > deps.config.tetoDiario) {
-    return erro(429, `Limite diário de e-mails atingido (${deps.config.tetoDiario} nas últimas 24 h). Tente mais tarde.`, { codigo: 'limite_diario' })
-  }
-
   const r = await deps.reservar(tarefaId)
   if (!r.ok || r.historico_id === undefined) {
     const codigo = r.codigo ?? 'estado'
@@ -62,6 +57,13 @@ export async function tratarAvisoTarefa(body: unknown, deps: DepsAviso): Promise
     })
   }
   const historicoId = r.historico_id
+
+  // Teto diário do MAIL-02 (o aviso também gasta do limite do Gmail). Fica DEPOIS da permissão: quem não pode avisar
+  // recebe 403/404 e nunca vê o teto. Se estourou, desfaz a reserva (não trava os 10 minutos).
+  if ((await deps.usoNasUltimas24h()) + 1 > deps.config.tetoDiario) {
+    await deps.cancelar(historicoId)
+    return erro(429, `Limite diário de e-mails atingido (${deps.config.tetoDiario} nas últimas 24 h). Tente mais tarde.`, { codigo: 'limite_diario' })
+  }
   const email = (r.email ?? '').trim().toLowerCase()
   if (!emailValido(email)) {
     await deps.cancelar(historicoId)
