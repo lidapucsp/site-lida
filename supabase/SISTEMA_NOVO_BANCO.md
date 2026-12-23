@@ -198,6 +198,20 @@ Funções novas (`lida_interno`): `reunioes_ve`, `reunioes_edita`, `reunioes_apa
 
 **Aplicar:** depois das migrations do sistema novo, no SQL Editor: `migrations/20261222000000_reu01_reunioes_internas.sql` e `auditoria/reu-01-confirmar.sql` (as 7 linhas devem mostrar `ok = true`). **Desfazer:** `reversao/20261222000000_reu01_reunioes_internas.sql` (apaga a tabela e as atas dentro dela). Testes: `30_reunioes_internas.sql`, chamado por `rodar.sh`.
 
+### Participantes por pessoa e encaminhamentos estruturados (REU-02)
+
+Acrescenta colunas a `reunioes_internas` (as regras da REU-01 valem para elas, sem mudança):
+
+| Coluna | O que guarda |
+|---|---|
+| `participantes_ids` (`uuid[]`) | Pessoas cadastradas que participaram, por id. O texto livre `participantes` segue para externos e quem não tem conta. |
+| `encaminhamentos_lista` (`jsonb`) | Lista de `{quem_id, quem_nome, o_que, ate_quando}`. `quem_id` (pessoa cadastrada) **ou** `quem_nome` (digitado); `ate_quando` é `AAAA-MM-DD` ou nulo. O CHECK `reunioes_encaminhamentos_lista_ok` recusa o que fugir disso. |
+| `encaminhamentos` (texto) | Vira "texto antigo": nada é apagado nem migrado; a tela mostra se tiver conteúdo, e o formulário deixa o texto para ser passado à lista. |
+
+**Lista de pessoas:** a função `public.pessoas_para_reunioes()` devolve só `id` e `nome` (nome completo, ou usuário se não houver) de todos os perfis, e **só para quem já tem cargo** (ou é admin do painel); quem não tem cargo recebe lista vazia e o visitante não executa. Não expõe e-mail nem outros dados.
+
+**Aplicar:** `migrations/20261223000000_reu02_participantes_encaminhamentos.sql` e `auditoria/reu-02-confirmar.sql` (5 linhas `ok = true`). **Desfazer:** `reversao/20261223000000_reu02_participantes_encaminhamentos.sql` (apaga as duas colunas novas e a função; o texto antigo e a REU-01 ficam).
+
 Ideias fora do escopo: resumo automático da transcrição por IA e integração com o Google Meet.
 
 ## Telas

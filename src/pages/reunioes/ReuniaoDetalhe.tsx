@@ -6,8 +6,8 @@ import { Archive, ArchiveRestore, ExternalLink, Lock, Pencil, Trash2 } from 'luc
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { useAcessoReunioes } from '@/hooks/useAcessoReunioes'
-import { useReunioesInternas } from '@/hooks/useReunioesInternas'
-import { anexosValidos, apagarReuniao, arquivarReuniao, dataBR } from '@/lib/reunioes'
+import { usePessoasReuniao, useReunioesInternas } from '@/hooks/useReunioesInternas'
+import { anexosValidos, apagarReuniao, arquivarReuniao, dataBR, encaminhamentosValidos, nomeDaPessoa } from '@/lib/reunioes'
 import { Aviso, Carregando } from '../quadro/Aviso'
 import { CabecalhoInterno } from '../quadro/CabecalhoInterno'
 import { FormularioReuniao } from './FormularioReuniao'
@@ -30,6 +30,7 @@ export default function ReuniaoDetalhe() {
   const navegar = useNavigate()
   const { pode, loading: carregandoCargos } = useAcessoReunioes()
   const { reunioes, loading, error, refetch } = useReunioesInternas(pode.ver)
+  const pessoas = usePessoasReuniao(pode.ver)
   const [editando, setEditando] = useState(false)
   const [apagando, setApagando] = useState(false)
   const r = reunioes?.find((x) => x.id === id)
@@ -62,6 +63,8 @@ export default function ReuniaoDetalhe() {
   }
 
   const anexos = r ? anexosValidos(r.anexos) : []
+  const encaminhamentos = r ? encaminhamentosValidos(r.encaminhamentos_lista) : []
+  const nomes = r ? [...r.participantes_ids.map((id) => nomeDaPessoa(pessoas, id)), ...(r.participantes.trim() ? [r.participantes.trim()] : [])] : []
 
   return (
     <div className="min-h-screen bg-cream pb-24">
@@ -104,10 +107,32 @@ export default function ReuniaoDetalhe() {
             )}
             {r.arquivada_em && <span className="rounded-full bg-gold/20 px-2 py-0.5 text-navy">Arquivada</span>}
           </div>
-          {r.participantes && <Bloco titulo="Participantes"><Texto valor={r.participantes} /></Bloco>}
+          {nomes.length > 0 && <Bloco titulo="Participantes"><Texto valor={nomes.join(', ')} /></Bloco>}
           {r.pauta && <Bloco titulo="Pauta"><Texto valor={r.pauta} /></Bloco>}
           {r.ata && <Bloco titulo="Ata"><Texto valor={r.ata} /></Bloco>}
-          {r.encaminhamentos && <Bloco titulo="Encaminhamentos"><Texto valor={r.encaminhamentos} /></Bloco>}
+          {(encaminhamentos.length > 0 || r.encaminhamentos.trim()) && (
+            <Bloco titulo="Encaminhamentos">
+              {encaminhamentos.length > 0 && (
+                <ul className="space-y-2">
+                  {encaminhamentos.map((e, i) => (
+                    <li key={i} className="rounded-lg bg-cream p-3 text-sm text-navy">
+                      <p className="font-medium">
+                        {e.quem_id ? nomeDaPessoa(pessoas, e.quem_id) : e.quem_nome}
+                        {e.ate_quando && <span className="ml-2 text-xs font-normal text-navy-light">até {dataBR(e.ate_quando)}</span>}
+                      </p>
+                      <p className="mt-0.5 whitespace-pre-wrap break-words">{e.o_que}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {r.encaminhamentos.trim() && (
+                <div className={encaminhamentos.length > 0 ? 'mt-3' : ''}>
+                  {encaminhamentos.length > 0 && <p className="mb-1 text-xs text-navy-light">Texto antigo</p>}
+                  <Texto valor={r.encaminhamentos} />
+                </div>
+              )}
+            </Bloco>
+          )}
           {anexos.length > 0 && (
             <Bloco titulo="Anexos">
               <ul className="space-y-1">
@@ -127,7 +152,7 @@ export default function ReuniaoDetalhe() {
               <div className="mt-2"><Texto valor={r.transcricao} /></div>
             </details>
           )}
-          {!r.participantes && !r.pauta && !r.ata && !r.encaminhamentos && !r.transcricao && !anexos.length && (
+          {!nomes.length && !r.pauta && !r.ata && !r.encaminhamentos.trim() && !encaminhamentos.length && !r.transcricao && !anexos.length && (
             <p className="py-8 text-center text-sm text-navy-light">Esta reunião ainda não tem conteúdo.</p>
           )}
         </main>

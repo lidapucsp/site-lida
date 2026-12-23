@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { carregarReunioes, type Reuniao } from '@/lib/reunioes'
+import { carregarPessoasReuniao, carregarReunioes, type PessoaReuniao, type Reuniao } from '@/lib/reunioes'
 
 /** Reuniões que o banco devolve para quem está logado (já filtradas pelo RLS). */
 export function useReunioesInternas(ativo: boolean) {
@@ -21,4 +21,20 @@ export function useReunioesInternas(ativo: boolean) {
   }, [ativo, refetch])
 
   return { reunioes, loading: ativo && reunioes === null && !error, error, refetch }
+}
+
+/** Pessoas cadastradas para escolher como participantes e responsáveis (só nome). */
+export function usePessoasReuniao(ativo: boolean) {
+  const [pessoas, setPessoas] = useState<PessoaReuniao[]>([])
+  useEffect(() => {
+    if (!ativo) return
+    let cancelado = false
+    carregarPessoasReuniao()
+      .then((p) => !cancelado && setPessoas(p))
+      .catch((e) => console.error('[REUNIOES] Erro ao carregar pessoas:', e))
+    return () => {
+      cancelado = true
+    }
+  }, [ativo])
+  return pessoas
 }

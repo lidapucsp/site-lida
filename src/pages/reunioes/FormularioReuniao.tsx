@@ -7,7 +7,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { anexosValidos, salvarReuniao, urlSegura, type Anexo, type Reuniao } from '@/lib/reunioes'
+import { usePessoasReuniao } from '@/hooks/useReunioesInternas'
+import { anexosValidos, encaminhamentosValidos, salvarReuniao, urlSegura, type Anexo, type Encaminhamento, type Reuniao } from '@/lib/reunioes'
+import { SeletorPessoas, SeletorQuem } from './SeletorPessoa'
 
 interface Props {
   /** Vazio = nova reunião. */
@@ -28,7 +30,10 @@ export function FormularioReuniao({ reuniao, onFechar, onSalvo }: Props) {
   const [pauta, setPauta] = useState(reuniao?.pauta ?? '')
   const [ata, setAta] = useState(reuniao?.ata ?? '')
   const [transcricao, setTranscricao] = useState(reuniao?.transcricao ?? '')
-  const [encaminhamentos, setEncaminhamentos] = useState(reuniao?.encaminhamentos ?? '')
+  const pessoas = usePessoasReuniao(true)
+  const [participantesIds, setParticipantesIds] = useState<string[]>(reuniao?.participantes_ids ?? [])
+  const [textoAntigo, setTextoAntigo] = useState(reuniao?.encaminhamentos ?? '')
+  const [lista, setLista] = useState<Encaminhamento[]>(() => encaminhamentosValidos(reuniao?.encaminhamentos_lista))
   const [restrita, setRestrita] = useState(reuniao?.restrita ?? false)
   const [anexos, setAnexos] = useState<Anexo[]>(() => anexosValidos(reuniao?.anexos))
   const [novoLink, setNovoLink] = useState({ titulo: '', url: '' })
@@ -52,10 +57,18 @@ export function FormularioReuniao({ reuniao, onFechar, onSalvo }: Props) {
       if (!url) return toast.error('Cole um endereço que comece com https://')
       todos.push({ titulo: novoLink.titulo.trim() || url, url })
     }
+    // Linha em branco some; linha pela metade avisa em vez de perder o que foi digitado.
+    const linhas = lista.filter((l) => l.o_que.trim() || l.quem_id || l.quem_nome.trim() || l.ate_quando)
+    if (linhas.some((l) => !l.o_que.trim() || (!l.quem_id && !l.quem_nome.trim()))) {
+      return toast.error('Em cada encaminhamento, diga quem faz e o que faz.')
+    }
     setOcupado(true)
     try {
       await salvarReuniao(reuniao?.id ?? null, {
-        data, titulo: titulo.trim(), participantes, pauta, ata, transcricao, encaminhamentos, restrita, anexos: todos,
+        data, titulo: titulo.trim(), participantes, participantes_ids: participantesIds, pauta, ata, transcricao,
+        encaminhamentos: textoAntigo,
+        encaminhamentos_lista: linhas.map((l) => ({ ...l, o_que: l.o_que.trim(), quem_nome: l.quem_id ? '' : l.quem_nome.trim() })),
+        restrita, anexos: todos,
       })
       toast.success(reuniao ? 'Reunião atualizada.' : 'Reunião criada.')
       onSalvo()
@@ -85,8 +98,9 @@ export function FormularioReuniao({ reuniao, onFechar, onSalvo }: Props) {
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="r-part">Participantes</Label>
-            <Textarea id="r-part" rows={2} maxLength={2000} value={participantes} onChange={(e) => setParticipantes(e.target.value)} placeholder="Nomes, separados por vírgula" />
+            <Label>Participantes</Label>
+            <SeletorPessoas pessoas={pessoas} valor={participantesIds} onMudar={setParticipantesIds} />
+            <Textarea id="r-part" aria-label="Outros participantes" rows={2} maxLength={2000} value={participantes} onChange={(e) => setParticipantes(e.target.value)} placeholder="Outros (externos ou sem conta), separados por vírgula" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="r-pauta">Pauta</Label>
@@ -96,10 +110,36 @@ export function FormularioReuniao({ reuniao, onFechar, onSalvo }: Props) {
             <Label htmlFor="r-ata">Ata</Label>
             <Textarea id="r-ata" rows={8} maxLength={100000} value={ata} onChange={(e) => setAta(e.target.value)} />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="r-enc">Encaminhamentos</Label>
-            <Textarea id="r-enc" rows={4} maxLength={20000} value={encaminhamentos} onChange={(e) => setEncaminhamentos(e.target.value)} placeholder="Quem faz o quê, até quando" />
-          </div>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-navy">Encaminhamentos</legend>
+            {lista.map((l, i) => {
+              const mudar = (p: Partial<Encaminhamento>) => setLista((x) => x.map((e, j) => (j === i ? { ...e, ...p } : e)))
+              return (
+                <div key={i} className="space-y-2 rounded-xl border border-navy/10 bg-cream p-3">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_9.5rem]">
+                    <SeletorQuem pessoas={pessoas} quemId={l.quem_id} quemNome={l.quem_nome} onMudar={(quem_id, quem_nome) => mudar({ quem_id, quem_nome })} />
+                    <Input type="date" aria-label="Até quando (opcional)" value={l.ate_quando ?? ''} onChange={(e) => mudar({ ate_quando: e.target.value || null })} />
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <Textarea aria-label="O que faz" rows={2} maxLength={2000} placeholder="O que faz" value={l.o_que} onChange={(e) => mudar({ o_que: e.target.value })} />
+                    <button type="button" aria-label="Remover encaminhamento" className="mt-2 text-navy-light hover:text-red-700" onClick={() => setLista((x) => x.filter((_, j) => j !== i))}>
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+            <Button type="button" variant="outline" size="sm" onClick={() => setLista((x) => [...x, { quem_id: null, quem_nome: '', o_que: '', ate_quando: null }])}>
+              <Plus className="h-4 w-4" /> Adicionar
+            </Button>
+            {textoAntigo.trim() !== '' && (
+              <div className="space-y-1.5 pt-1">
+                <Label htmlFor="r-enc">Texto antigo dos encaminhamentos</Label>
+                <Textarea id="r-enc" rows={3} maxLength={20000} value={textoAntigo} onChange={(e) => setTextoAntigo(e.target.value)} />
+                <p className="text-xs text-navy-light">Passe o que for preciso para a lista acima e apague este texto.</p>
+              </div>
+            )}
+          </fieldset>
           <div className="space-y-1.5">
             <Label htmlFor="r-trans">Transcrição</Label>
             <Textarea id="r-trans" rows={5} maxLength={500000} value={transcricao} onChange={(e) => setTranscricao(e.target.value)} placeholder="Cole aqui o texto longo (opcional)" />

@@ -27,7 +27,7 @@ const abrir = () =>
 
 const reuniao = (extra: object) => ({
   id: 'r1', data: '2026-12-10', titulo: 'Reunião de dezembro', participantes: '', pauta: '', ata: 'Falamos do evento', transcricao: '',
-  encaminhamentos: '', anexos: [], restrita: false, arquivada_em: null, criado_por: null, created_at: '2026-12-10T10:00:00Z', updated_at: '', ...extra,
+  encaminhamentos: '', encaminhamentos_lista: [], participantes_ids: [], anexos: [], restrita: false, arquivada_em: null, criado_por: null, created_at: '2026-12-10T10:00:00Z', updated_at: '', ...extra,
 })
 
 beforeEach(() => {
