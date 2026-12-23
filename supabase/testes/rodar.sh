@@ -34,6 +34,7 @@ M10=20261226000000_auto02_certificados.sql
 M11=20261225000000_hist03_turmas.sql
 M12=20261227000002_hist02_historico.sql
 M13=20261227000000_mail03_modelos.sql
+M14=20261227000001_tar07_aviso_email.sql
 
 echo "== Supabase simulado"
 sql -f "$RAIZ/testes/00_supabase_simulado.sql"
@@ -55,6 +56,7 @@ for _ in 1 2; do
   sql -f "$RAIZ/migrations/$M11" >/dev/null
   sql -f "$RAIZ/migrations/$M12" >/dev/null
   sql -f "$RAIZ/migrations/$M13" >/dev/null
+  sql -f "$RAIZ/migrations/$M14" >/dev/null
 done
 
 echo "== Consulta de confirmação (tudo deve ser t)"
@@ -96,6 +98,11 @@ echo "== HIST-02: consulta de confirmação (tudo deve ser t)"
 CONFIRMA12="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/hist-02-confirmar.sql")"
 echo "$CONFIRMA12"
 if echo "$CONFIRMA12" | grep -qv '| t$'; then echo "Confirmação HIST-02 falhou"; exit 1; fi
+
+echo "== TAR-07: consulta de confirmação (tudo deve ser t)"
+CONFIRMA14="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/tar-07-confirmar.sql")"
+echo "$CONFIRMA14"
+if echo "$CONFIRMA14" | grep -qv '| t$'; then echo "Confirmação TAR-07 falhou"; exit 1; fi
 
 echo "== Sobra da versão antiga: a confirmação acusa e reaplicar resolve"
 sql -c 'create policy "Admin gerencia cargos" on public.pessoas_cargos for all to authenticated using (true)'
@@ -242,7 +249,19 @@ if [ "$(sql -t -A -c "select count(*) from pg_class where relname = 'turmas'")" 
 sql -c 'create policy "Membros podem ver materiais ativos" on public.materiais for select to authenticated using (ativo = true)'
 echo "ok"
 
+echo "== TAR-07: reversão tira só as três funções e a checagem interna, e reaplicar funciona"
+sql -f "$RAIZ/reversao/$M14" >/dev/null
+RESTO14="$(sql -t -A <<'SQL'
+select (select count(*) from pg_proc where proname in ('pode_avisar_tarefa', 'reservar_aviso_tarefa', 'cancelar_aviso_tarefa', 'aviso_tarefa_conferir'))
+  + (select 1 - count(*) from pg_proc where proname = 'repassar_tarefa')
+SQL
+)"
+if [ "$RESTO14" != "0" ]; then echo "A reversão TAR-07 deixou sobras ou tirou demais: $RESTO14"; exit 1; fi
+sql -f "$RAIZ/migrations/$M14" >/dev/null
+echo "ok"
+
 echo "== Reversão e reaplicação"
+sql -f "$RAIZ/reversao/$M14" >/dev/null
 sql -f "$RAIZ/reversao/$M13" >/dev/null  # o MAIL-03 depende da regra do MAIL-02
 sql -f "$RAIZ/reversao/$M12" >/dev/null
 if [ "$(sql -t -A -c "select count(*) from pg_proc where proname in ('historico_turmas', 'historico_pessoas')")" != "0" ]; then echo "A reversão HIST-02 deixou sobras"; exit 1; fi
@@ -275,6 +294,7 @@ sql -f "$RAIZ/migrations/$M10" >/dev/null
 sql -f "$RAIZ/migrations/$M11" >/dev/null
 sql -f "$RAIZ/migrations/$M12" >/dev/null
 sql -f "$RAIZ/migrations/$M13" >/dev/null
+sql -f "$RAIZ/migrations/$M14" >/dev/null
 echo "ok"
 
 echo "== Regras por cargo (quadro)"
@@ -354,3 +374,9 @@ SQL
 if [ "$RESTO12" != "0" ]; then echo "A reversão MAIL-03 deixou sobras ou tirou demais: $RESTO12"; exit 1; fi
 sql -f "$RAIZ/migrations/$M13" >/dev/null
 echo "ok"
+
+echo "== Regras por cargo (aviso de tarefa por e-mail, TAR-07)"
+sql -o /dev/null -f "$RAIZ/testes/40_tar07_aviso.sql"
+echo "(sem falhas)"
+echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
+sql -c 'drop schema teste cascade' >/dev/null

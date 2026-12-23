@@ -599,3 +599,50 @@ export function primeiroNome(nome: string | null | undefined): string {
   const n = nome.replace(/[\u0000-\u001f\u007f<>]/g, ' ').trim().split(/\s+/)[0] ?? ''
   return n.slice(0, 40)
 }
+
+// ---------- TAR-07: e-mail transacional "tarefa atribuída" ----------
+// Fora da lista MODELOS de propósito: não aparece no painel de comunicados nem aceita destinatários do navegador.
+// É gerado só pela ação "aviso_tarefa" da função send-email (ver _shared/avisoTarefa.ts).
+
+export interface DadosTarefaEmail {
+  titulo: string
+  /** Data do prazo como o banco guarda (AAAA-MM-DD) ou vazio */
+  prazo: string | null
+  /** Nome de quem atribuiu (ou avisou) */
+  quemAtribuiu: string
+  /** Endereço do cartão no site (https) */
+  link: string
+}
+
+/** AAAA-MM-DD -> DD/MM/AAAA, sem passar por Date (evita o deslocamento de fuso). */
+export function prazoParaTexto(prazo: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(prazo ?? '')
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : 'Sem prazo'
+}
+
+export function assuntoTarefa(titulo: string): string {
+  return umaLinha(`LIDA · Tarefa para você: ${titulo}`).trim().slice(0, LIMITE_ASSUNTO)
+}
+
+/** Assunto, HTML e texto do aviso de tarefa. Tudo que vem do banco é escapado; o link precisa ser http(s). */
+export function gerarEmailTarefa(d: DadosTarefaEmail, ctx: ContextoEmail): EmailGerado {
+  const link = validarUrl(d.link)
+  if (!link) throw new Error('Endereço do cartão inválido')
+  const quem = umaLinha(d.quemAtribuiu).trim() || 'A coordenação do LIDA'
+  const titulo = umaLinha(d.titulo).trim()
+  const conteudo: Conteudo = {
+    preheader: `${quem} atribuiu a você a tarefa "${titulo}".`,
+    titulo: 'Você recebeu uma tarefa',
+    abertura: [[b(quem), ' atribuiu a você a tarefa ', b(titulo), ' no quadro do LIDA.']],
+    info: [
+      { rotulo: 'Tarefa', valor: titulo },
+      { rotulo: 'Atribuída por', valor: quem },
+      { rotulo: 'Prazo', valor: prazoParaTexto(d.prazo) },
+    ],
+    botao: { texto: 'Abrir a tarefa', url: link },
+    depois: [['Você precisa entrar na sua conta para ver o cartão e acompanhar a tarefa.']],
+    fecho: 'ate-ja',
+  }
+  const assunto = assuntoTarefa(titulo)
+  return { assunto, html: renderHtml(conteudo, ctx, assunto), texto: renderTexto(conteudo, ctx, '') }
+}

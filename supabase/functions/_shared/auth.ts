@@ -69,3 +69,21 @@ export async function requireAdmin(req: Request) {
 
   return { user, supabaseAdmin, ehAdmin }
 }
+
+/**
+ * Identifica quem chama pelo token (JWT), SEM exigir cargo. Para ações em que a regra de quem pode está no banco
+ * (TAR-07: a direção da área avisa, e o banco confere cargo e área da tarefa). Nunca confia em IDs do corpo.
+ * Retorna { response } (401) quando a chamada deve ser recusada.
+ */
+export async function requireUsuario(req: Request) {
+  const token = req.headers.get('Authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
+  if (!token) return fail('Não autenticado', 401)
+  const supabaseAdmin = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    { auth: { autoRefreshToken: false, persistSession: false } },
+  )
+  const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token)
+  if (userError || !user) return fail('Não autenticado', 401)
+  return { user, supabaseAdmin, ehAdmin: false }
+}

@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { Archive, ArchiveRestore, Pencil, Repeat, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Mail, Pencil, Repeat, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -12,6 +13,7 @@ import {
   candidatosAResponsavel,
   motivoEdicao,
   motivoRemocao,
+  motivoSemAviso,
   motivosDoCartao,
   nomeArea,
   quemAprovaPedido,
@@ -24,11 +26,14 @@ import {
 } from '@/lib/permissoesTarefas'
 import {
   arquivarTarefa,
+  avisarPorEmail,
+  consultarAviso,
   editarTarefa,
   excluirTarefa,
   moverTarefa,
   repassarTarefa,
   restaurarTarefa,
+  type ConsultaAviso,
   type DadosDaTarefa,
 } from '@/lib/quadro'
 import { rotuloDoPrazo, situacaoDoPrazo } from '@/lib/prazos'
@@ -55,6 +60,11 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
   const [responsavelEscolhido, setResponsavelEscolhido] = useState(tarefa.responsavelId ?? '')
   const [texto, setTexto] = useState('')
   const [novoResponsavel, setNovoResponsavel] = useState('')
+  const [avisarRepasse, setAvisarRepasse] = useState(true)
+  // TAR-07: o banco diz se o aviso por e-mail pode sair agora (cargo, e-mail da conta, limite de 10 min)
+  const [consultaAviso, setConsultaAviso] = useState<ConsultaAviso | null>(null)
+  const [avisando, setAvisando] = useState(false)
+  const [versaoHistorico, setVersaoHistorico] = useState(0)
 
   /** Cada edição começa do que está salvo; assim "Cancelar" descarta tudo. */
   const editar = () => {
@@ -69,6 +79,8 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
   const passaPorRevisao = vaiParaRevisao(tarefa)
   const paraRepasse = candidatosAoRepasse(usuario, tarefa, pessoas)
   const situacaoPrazo = situacaoDoPrazo(tarefa)
+  const semAviso = motivoSemAviso(usuario, tarefa)
+  const mostraAviso = semAviso === null
   const etapa =
     tarefa.status === 'recusada' ? 'Pedido recusado' : COLUNAS.find((c) => c.id === tarefa.status)?.titulo
   const status = tarefa.arquivada ? `Arquivada · ${etapa}` : etapa
@@ -104,6 +116,47 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
     recusar_pedido: 'Pedido recusado.',
     reenviar: 'Pedido enviado de novo.',
   }
+
+  useEffect(() => {
+    if (!mostraAviso) return
+    let vivo = true
+    consultarAviso(tarefa.id)
+      .then((c) => vivo && setConsultaAviso(c))
+      .catch(() => vivo && setConsultaAviso(null))
+    return () => {
+      vivo = false
+    }
+  }, [mostraAviso, tarefa.id, tarefa.responsavelId])
+
+  const avisarAgora = async () => {
+    setAvisando(true)
+    try {
+      await avisarPorEmail(tarefa.id)
+      toast.success(`${nome(tarefa.responsavelId)} foi avisada por e-mail.`)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Não foi possível enviar o aviso por e-mail.')
+    } finally {
+      // o histórico e o limite de 10 minutos mudaram
+      setConsultaAviso(await consultarAviso(tarefa.id).catch(() => null))
+      setVersaoHistorico((v) => v + 1)
+      setAvisando(false)
+    }
+  }
+
+  /** Depois de repassar: avisa a nova pessoa se a opção estava marcada. Falha no aviso não desfaz o repasse. */
+  const repassar = () =>
+    fecharSeDeuCerto(async () => {
+      await repassarTarefa(tarefa.id, novoResponsavel, texto)
+      if (!avisarRepasse) return
+      try {
+        await avisarPorEmail(tarefa.id)
+        toast.success(`${nome(novoResponsavel)} foi avisada por e-mail.`)
+      } catch (e) {
+        toast.warning('A tarefa foi repassada, mas o aviso por e-mail não saiu.', {
+          description: e instanceof Error ? e.message : undefined,
+        })
+      }
+    }, 'Tarefa repassada.')
 
   const fecharSeDeuCerto = async (operacao: () => Promise<unknown>, sucesso: string) => {
     if (await executar(operacao, sucesso)) onFechar()
@@ -269,6 +322,10 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
                   <Label htmlFor="repassar-texto">Recado (opcional)</Label>
                   <Textarea id="repassar-texto" maxLength={2000} value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} />
                 </div>
+                <Label className="flex items-center gap-2 font-normal">
+                  <Checkbox checked={avisarRepasse} onCheckedChange={(v) => setAvisarRepasse(v === true)} />
+                  Avisar a pessoa por e-mail
+                </Label>
                 {tarefa.status === 'revisao' && (
                   <p className="text-xs text-muted-foreground">
                     A entrega em revisão era de outra pessoa: a tarefa volta para "A fazer".
@@ -281,7 +338,7 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
                   <Button
                     variant="hero"
                     disabled={ocupado || !novoResponsavel}
-                    onClick={() => fecharSeDeuCerto(() => repassarTarefa(tarefa.id, novoResponsavel, texto), 'Tarefa repassada.')}
+                    onClick={repassar}
                   >
                     Repassar
                   </Button>
@@ -336,7 +393,7 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
                     ))}
                   </ul>
                 )}
-                {(!semEdicao || !semRemocao || paraRepasse.length > 0) && (
+                {(!semEdicao || !semRemocao || paraRepasse.length > 0 || mostraAviso) && (
                   <div className="flex flex-wrap items-center gap-1 border-t border-navy/10 pt-3">
                     {!semEdicao && (
                       <Button size="sm" variant="ghost" onClick={editar}>
@@ -356,6 +413,17 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
                         <Repeat /> Repassar
                       </Button>
                     )}
+                    {mostraAviso && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={ocupado || avisando || !consultaAviso?.pode}
+                        aria-describedby={consultaAviso && !consultaAviso.pode ? 'motivo-aviso' : undefined}
+                        onClick={avisarAgora}
+                      >
+                        <Mail /> {avisando ? 'Enviando...' : 'Avisar por e-mail'}
+                      </Button>
+                    )}
                     {!semRemocao && (
                       <>
                         <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => arquivar(Boolean(tarefa.arquivada))}>
@@ -369,7 +437,12 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
                     )}
                   </div>
                 )}
-                <HistoricoTarefa tarefaId={tarefa.id} pessoas={pessoas} />
+                {mostraAviso && consultaAviso && !consultaAviso.pode && consultaAviso.motivo && (
+                  <p id="motivo-aviso" className="text-xs text-muted-foreground">
+                    Aviso por e-mail indisponível: {consultaAviso.motivo}.
+                  </p>
+                )}
+                <HistoricoTarefa key={versaoHistorico} tarefaId={tarefa.id} pessoas={pessoas} />
               </>
             )}
           </div>

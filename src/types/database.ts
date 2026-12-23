@@ -1734,6 +1734,16 @@ export interface Database {
         Args: { p_tarefa: string; p_responsavel: string; p_comentario?: string | null }
         Returns: Database['public']['Tables']['quadro_tarefas']['Row']
       }
+      // TAR-07: "posso avisar o responsável por e-mail?" (o envio em si é da função Edge send-email)
+      pode_avisar_tarefa: {
+        Args: { p_tarefa: string }
+        Returns: {
+          pode: boolean
+          codigo?: 'sem_permissao' | 'nao_encontrada' | 'estado' | 'sem_email' | 'limite'
+          motivo?: string
+          espera_min?: number
+        }
+      }
       arquivar_tarefa: {
         Args: { p_tarefa: string }
         Returns: Database['public']['Tables']['quadro_tarefas']['Row']

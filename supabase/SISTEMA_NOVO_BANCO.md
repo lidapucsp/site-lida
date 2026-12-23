@@ -411,3 +411,10 @@ Tabela `modelos_email_predefinicoes` (modelo, nome, `campos` jsonb, assunto, `cr
 
 Aplicar (depois do MAIL-02): `migrations/20261227000000_mail03_modelos.sql`, depois `auditoria/mail-03-confirmar.sql` (9 linhas `ok = true`). Desfazer: `reversao/20261227000000_mail03_modelos.sql` (apaga as predefinições; as fotos do bucket saem à mão no painel). Testes: `testes/60_mail03_modelos.sql`.
 
+## Aviso por e-mail ao atribuir/repassar tarefa (TAR-07)
+
+Direção da área da tarefa, presidência e admin podem **avisar o responsável por e-mail** (botão no cartão, opção marcada ao repassar e ao criar). Colaborador não avisa. O envio é pela função `send-email` (ação `aviso_tarefa`, mesmo SMTP, teto diário e log `envios_email` do MAIL-02); o navegador manda só o id da tarefa.
+
+**No banco** (migration `20261227000001_tar07_aviso_email.sql`, sem tabela nova): `pode_avisar_tarefa(tarefa)` (logado: "posso?" e por quê, sem devolver o e-mail), `reservar_aviso_tarefa(pessoa, tarefa)` e `cancelar_aviso_tarefa(historico)` (**só `service_role`**). Regras: tarefa a fazer/em andamento/revisão, não arquivada, com responsável diferente de quem avisa, conta do responsável com e-mail válido (`auth.users.email`) e **no máximo 1 aviso por tarefa+responsável a cada 10 minutos**. O aviso fica no `quadro_tarefas_historico` (`acao = 'avisar_email'`, `autor_id` = quem avisou, `responsavel_id` = quem recebeu); se o e-mail não sai, a reserva é apagada.
+
+**Aplicar:** a migration (depois de TAR-02 e MAIL-02), `auditoria/tar-07-confirmar.sql` (4 linhas `ok = true`), publicar `send-email`. Desfazer: `reversao/20261227000001_tar07_aviso_email.sql`. Testes: `testes/40_tar07_aviso.sql`, `src/lib/avisoTarefa.test.ts`, `src/pages/quadro/Quadro.test.tsx`. Detalhes de uso: `docs/emails/TAR-07.md`.
