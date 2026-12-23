@@ -1,4 +1,7 @@
 import { useProfiles } from '@/hooks/useProfiles'
+import { useAuth } from '@/hooks/useAuth'
+import { useCargos } from '@/hooks/useCargos'
+import { veTodasAsTurmas } from '@/lib/turmas'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -9,6 +12,9 @@ import { useState } from 'react'
 
 export default function MembrosSection() {
   const { profiles, loading } = useProfiles()
+  const { user, profile: meuPerfil } = useAuth()
+  const { cargos } = useCargos(user?.id)
+  const veTodos = veTodasAsTurmas(meuPerfil?.is_admin ?? false, cargos)
   const [busca, setBusca] = useState('')
 
   const perfisFiltrados = profiles.filter((profile) => {
@@ -46,6 +52,7 @@ export default function MembrosSection() {
           <CardTitle className="text-navy font-display">Comunidade LIDA</CardTitle>
           <CardDescription>
             Conecte-se com outros membros e pesquisadores do laboratório
+            {!veTodos && ' (a sua turma e a diretoria)'}
           </CardDescription>
         </CardHeader>
         <CardContent>

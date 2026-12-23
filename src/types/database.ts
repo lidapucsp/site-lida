@@ -394,6 +394,8 @@ export interface Database {
           duracao: number | null
           data_aula: string
           eixo_id: string | null
+          /** HIST-03: nulo = conteúdo geral (todas as turmas). Ausente enquanto a migration 20261225000000 não for aplicada */
+          turma_id?: string | null
           palestrante: string | null
           materiais_url: string | null
           ordem: number | null
@@ -410,6 +412,7 @@ export interface Database {
           duracao?: number | null
           data_aula: string
           eixo_id?: string | null
+          turma_id?: string | null
           palestrante?: string | null
           materiais_url?: string | null
           ordem?: number | null
@@ -426,6 +429,7 @@ export interface Database {
           duracao?: number | null
           data_aula?: string
           eixo_id?: string | null
+          turma_id?: string | null
           palestrante?: string | null
           materiais_url?: string | null
           ordem?: number | null
@@ -930,6 +934,8 @@ export interface Database {
           duracao: number | null
           data_material: string
           eixo_id: string | null
+          /** HIST-03: nulo = conteúdo geral (todas as turmas). Ausente enquanto a migration 20261225000000 não for aplicada */
+          turma_id?: string | null
           criador_material: string | null
           materiais_url: string | null
           ordem: number | null
@@ -945,6 +951,7 @@ export interface Database {
           duracao?: number | null
           data_material: string
           eixo_id?: string | null
+          turma_id?: string | null
           criador_material?: string | null
           materiais_url?: string | null
           ordem?: number | null
@@ -960,6 +967,7 @@ export interface Database {
           duracao?: number | null
           data_material?: string
           eixo_id?: string | null
+          turma_id?: string | null
           criador_material?: string | null
           materiais_url?: string | null
           ordem?: number | null
@@ -1386,6 +1394,104 @@ export interface Database {
         }
         Relationships: []
       }
+      // HIST-03/04: turmas, vínculo conta-turma, acessos extras e interruptor (migration 20261225000000)
+      turmas: {
+        Row: {
+          id: string
+          codigo: string
+          titulo: string
+          inicio: string
+          fim: string
+          situacao: 'planejada' | 'em_andamento' | 'encerrada'
+          processo_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          codigo: string
+          titulo: string
+          inicio: string
+          fim: string
+          situacao?: 'planejada' | 'em_andamento' | 'encerrada'
+          processo_id?: string | null
+        }
+        Update: {
+          codigo?: string
+          titulo?: string
+          inicio?: string
+          fim?: string
+          situacao?: 'planejada' | 'em_andamento' | 'encerrada'
+          processo_id?: string | null
+        }
+        Relationships: []
+      }
+      turma_membros: {
+        Row: {
+          id: string
+          turma_id: string
+          pessoa_id: string
+          aprovado_id: string | null
+          situacao: 'ativo' | 'desligado'
+          observacao: string | null
+          vinculado_por: string | null
+          vinculado_em: string
+        }
+        Insert: {
+          id?: string
+          turma_id: string
+          pessoa_id: string
+          aprovado_id?: string | null
+          situacao?: 'ativo' | 'desligado'
+          observacao?: string | null
+        }
+        Update: {
+          aprovado_id?: string | null
+          situacao?: 'ativo' | 'desligado'
+          observacao?: string | null
+        }
+        Relationships: []
+      }
+      acessos_extras: {
+        Row: {
+          id: string
+          pessoa_id: string
+          turma_id: string | null
+          aula_id: string | null
+          material_id: string | null
+          motivo: string
+          concedido_por: string | null
+          concedido_em: string
+          expira_em: string | null
+          revogado_em: string | null
+          revogado_por: string | null
+        }
+        Insert: {
+          id?: string
+          pessoa_id: string
+          turma_id?: string | null
+          aula_id?: string | null
+          material_id?: string | null
+          motivo: string
+          expira_em?: string | null
+        }
+        Update: {
+          expira_em?: string | null
+          revogado_em?: string | null
+        }
+        Relationships: []
+      }
+      acesso_config: {
+        Row: {
+          id: boolean
+          filtro_ativo: boolean
+          atualizado_por: string | null
+          atualizado_em: string
+        }
+        Insert: Record<string, never>
+        Update: { filtro_ativo?: boolean }
+        Relationships: []
+      }
       reunioes_internas: {
         Row: {
           id: string
@@ -1487,6 +1593,23 @@ export interface Database {
       [_ in never]: never
     }
     Functions: {
+      // HIST-03: sugestões de vínculo por nome (só quem gerencia as turmas)
+      sugerir_vinculos: {
+        Args: { p_turma: string }
+        Returns: {
+          pessoa_id: string
+          pessoa_nome: string
+          pessoa_usuario: string
+          aprovado_id: string
+          aprovado_nome: string
+          semelhanca: number
+        }[]
+      }
+      // HIST-03: põe a turma em todo conteúdo sem turma, num período de datas; devolve quantos mudaram
+      classificar_conteudo: {
+        Args: { p_tipo: 'aula' | 'material'; p_turma: string; p_de: string; p_ate: string }
+        Returns: number
+      }
       // REU-02: id e nome de quem tem cadastro, só para quem tem cargo
       pessoas_para_reunioes: {
         Args: Record<string, never>

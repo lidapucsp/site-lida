@@ -33,6 +33,7 @@ import NotFound from "./pages/NotFound";
 const Quadro = lazy(() => import("./pages/quadro/Quadro"));
 const Pessoas = lazy(() => import("./pages/quadro/Pessoas"));
 const Presenca = lazy(() => import("./pages/Presenca"));
+const Turmas = lazy(() => import("./pages/Turmas"));
 const ReunioesInternas = lazy(() => import("./pages/reunioes/ReunioesInternas"));
 const ReuniaoDetalhe = lazy(() => import("./pages/reunioes/ReuniaoDetalhe"));
 
@@ -148,6 +149,16 @@ const App = () => (
               <ProtectedRoute>
                 <Suspense fallback={null}>
                   <Presenca />
+                </Suspense>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/turmas"
+            element={
+              <ProtectedRoute>
+                <Suspense fallback={null}>
+                  <Turmas />
                 </Suspense>
               </ProtectedRoute>
             }

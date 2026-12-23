@@ -2,6 +2,10 @@ import { useState, useEffect } from 'react'
 import { usePodeApagar } from '@/hooks/usePodeApagar'
 import { useReunioes } from '@/hooks/useReunioes'
 import { useEixos } from '@/hooks/useEixos'
+import { useTurmas } from '@/hooks/useTurmas'
+import { useColunaExiste } from '@/hooks/useColunaExiste'
+import { SeletorTurma } from '@/components/admin/SeletorTurma'
+import { ordenarTurmas, turmaAtual } from '@/lib/turmas'
 import { supabase } from '@/lib/supabase'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -34,6 +38,8 @@ export default function AdminReunioes() {
   const podeApagar = usePodeApagar('academico')
   const { reunioes, loading, refetch } = useReunioes({ includeInactive: true })
   const { eixos } = useEixos()
+  const { turmas } = useTurmas()
+  const temTurma = useColunaExiste('aulas', 'turma_id') === true
   const [dialogAberto, setDialogAberto] = useState(false)
   const [reuniaoEditando, setReuniaoEditando] = useState<any>(null)
 
@@ -98,6 +104,8 @@ export default function AdminReunioes() {
                 <ReuniaoForm
                   reuniao={reuniaoEditando}
                   eixos={eixos}
+                  turmas={turmas}
+                  temTurma={temTurma}
                   onSuccess={() => {
                     setDialogAberto(false)
                     setReuniaoEditando(null)
@@ -114,6 +122,7 @@ export default function AdminReunioes() {
               <TableRow>
                 <TableHead>Título</TableHead>
                 <TableHead>Eixo</TableHead>
+                {temTurma && <TableHead>Turma</TableHead>}
                 <TableHead>Data</TableHead>
                 <TableHead>Duração</TableHead>
                 <TableHead>Status</TableHead>
@@ -133,6 +142,17 @@ export default function AdminReunioes() {
                         </Badge>
                       )}
                     </TableCell>
+                    {temTurma && (
+                      <TableCell>
+                        {reuniao.turma_id ? (
+                          <Badge variant="outline" className="text-xs">
+                            {turmas.find((t) => t.id === reuniao.turma_id)?.codigo ?? 'turma'}
+                          </Badge>
+                        ) : (
+                          <span className="text-xs text-gray-500">geral</span>
+                        )}
+                      </TableCell>
+                    )}
                     <TableCell>
                       {format(parse(reuniao.data_aula, 'yyyy-MM-dd', new Date()), "dd/MM/yyyy", { locale: ptBR })}
                     </TableCell>
@@ -181,7 +201,7 @@ export default function AdminReunioes() {
   )
 }
 
-function ReuniaoForm({ reuniao, eixos, onSuccess }: any) {
+function ReuniaoForm({ reuniao, eixos, turmas, temTurma, onSuccess }: any) {
   const [loading, setLoading] = useState(false)
   const [formData, setFormData] = useState({
     titulo: reuniao?.titulo || '',
@@ -191,6 +211,8 @@ function ReuniaoForm({ reuniao, eixos, onSuccess }: any) {
     duracao: reuniao?.duracao || '',
     data_aula: reuniao?.data_aula || new Date().toISOString().split('T')[0],
     eixo_id: reuniao?.eixo_id || '',
+    // novo: começa na turma atual (a mais nova); edição: a que já tem (vazio = geral)
+    turma_id: reuniao ? (reuniao.turma_id || '') : (turmaAtual(turmas ?? [])?.id ?? ''),
     palestrante: reuniao?.palestrante || '',
     materiais_url: reuniao?.materiais_url || '',
     ordem: reuniao?.ordem || 0,
@@ -205,7 +227,9 @@ function ReuniaoForm({ reuniao, eixos, onSuccess }: any) {
       const data = {
         ...formData,
         duracao: formData.duracao ? parseInt(formData.duracao) : null,
-        eixo_id: formData.eixo_id || null
+        eixo_id: formData.eixo_id || null,
+        // antes da migration HIST-03 a coluna não existe: não envia
+        turma_id: temTurma ? formData.turma_id || null : undefined
       }
 
       if (reuniao) {
@@ -314,6 +338,10 @@ function ReuniaoForm({ reuniao, eixos, onSuccess }: any) {
             />
           </div>
         </div>
+
+        {temTurma && (
+          <SeletorTurma turmas={ordenarTurmas(turmas ?? [])} value={formData.turma_id} onChange={(v) => handleChange('turma_id', v)} tipo="aula" />
+        )}
 
         <div className="grid grid-cols-2 gap-4">
           <div>

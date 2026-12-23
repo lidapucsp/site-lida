@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase'
  * Diz se uma coluna já existe no banco, para o front funcionar antes de a migration
  * ser aplicada. Retorna `null` enquanto consulta.
  */
-export function useColunaExiste(tabela: 'eventos' | 'calendario', coluna: string) {
+export function useColunaExiste(tabela: 'eventos' | 'calendario' | 'aulas' | 'materiais', coluna: string) {
   const [existe, setExiste] = useState<boolean | null>(null)
 
   useEffect(() => {
