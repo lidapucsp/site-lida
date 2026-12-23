@@ -175,7 +175,18 @@ select teste.ok((select not assinado from public.presenca_termos where aprovado_
 select teste.ok((select marcado_por from public.presenca_termos where aprovado_id = teste.apr('Ana Teste')) = teste.id('col_adm'), 'termo registra quem marcou');
 select teste.nega($$ update public.presenca_termos set marcado_por = null $$, 'ninguém altera o carimbo do termo');
 select teste.nega($$ delete from public.presenca_termos $$, 'ninguém apaga termo');
+-- link do documento: só http(s); quem marca edita; quem só vê não
+select teste.ok(teste.linhas($$ update public.presenca_termos set link_termo = 'https://drive.google.com/file/d/abc/view' where aprovado_id = teste.apr('Ana Teste') $$) = 1, 'quem marca grava o link do termo');
+select teste.ok((select link_termo from public.presenca_alunos((select id from teste.turma)) where nome = 'Ana Teste') = 'https://drive.google.com/file/d/abc/view', 'a lista devolve o link');
+select teste.ok(teste.linhas($$ update public.presenca_termos set link_termo = null where aprovado_id = teste.apr('Ana Teste') $$) = 1, 'apaga o link (vazio)');
+select teste.nega($$ update public.presenca_termos set link_termo = 'javascript:alert(1)' where aprovado_id = teste.apr('Ana Teste') $$, 'link javascript: é recusado', '23514');
+select teste.nega($$ update public.presenca_termos set link_termo = 'ftp://x.com/a' where aprovado_id = teste.apr('Ana Teste') $$, 'link ftp é recusado', '23514');
+select teste.nega($$ update public.presenca_termos set link_termo = 'https://x.com/a b' where aprovado_id = teste.apr('Ana Teste') $$, 'link com espaço é recusado', '23514');
+select teste.nega($$ update public.presenca_termos set link_termo = 'data:text/html,<script>' where aprovado_id = teste.apr('Ana Teste') $$, 'link data: é recusado', '23514');
+select teste.nega($$ update public.presenca_termos set link_termo = 'https://x.com/' || repeat('a', 500) where aprovado_id = teste.apr('Ana Teste') $$, 'link enorme é recusado', '23514');
+select teste.ok(teste.linhas($$ insert into public.presenca_termos (aprovado_id, assinado, link_termo) values (teste.apr('Bia Teste'), true, 'http://exemplo.org/doc') $$) = 1, 'insere termo já com link');
 select teste.como('col_mkt');
+select teste.ok(teste.linhas($$ update public.presenca_termos set link_termo = 'https://x.com/z' $$) = 0, 'marketing não altera link (nenhuma linha)');
 select teste.nega($$ insert into public.presenca_termos (aprovado_id, assinado) values (teste.apr('Bia Teste'), true) $$, 'marketing não marca termo');
 select teste.ok(teste.linhas($$ update public.presenca_termos set assinado = true $$) = 0, 'marketing não altera termo');
 

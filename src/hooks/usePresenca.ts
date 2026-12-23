@@ -47,7 +47,7 @@ export function usePresencaDaTurma(turmaId: string | undefined, inicio: string, 
     const erro = a.error ?? c.error ?? p.error
     if (erro) console.error('[PRESENCA] Erro ao carregar:', erro)
     setError(erro?.message ?? null)
-    const lista = (a.data ?? []).map((x) => ({ aprovado_id: x.aprovado_id, nome: x.nome, termo_assinado: x.termo_assinado }))
+    const lista = (a.data ?? []).map((x) => ({ aprovado_id: x.aprovado_id, nome: x.nome, termo_assinado: x.termo_assinado, link_termo: x.link_termo }))
     setAlunos(lista)
     setEncontros(
       (c.data ?? [])
@@ -89,30 +89,40 @@ export function usePresencaDaTurma(turmaId: string | undefined, inicio: string, 
     [marcadas],
   )
 
-  const alternarTermo = useCallback(
-    async (aprovado: string): Promise<string | null> => {
-      const atual = alunos.find((a) => a.aprovado_id === aprovado)?.termo_assinado ?? false
-      const trocar = (v: boolean) =>
-        setAlunos((l) => l.map((a) => (a.aprovado_id === aprovado ? { ...a, termo_assinado: v } : a)))
-      trocar(!atual)
-      // Sem upsert: o do PostgREST também atualiza a chave, e o banco só libera a coluna "assinado".
-      const gravar = () =>
-        supabase.from('presenca_termos').update({ assinado: !atual }).eq('aprovado_id', aprovado).select('aprovado_id')
+  /** Grava o termo (assinado e/ou link). Sem upsert: o do PostgREST também atualiza a chave, e o banco só libera as colunas abaixo. */
+  const gravarTermo = useCallback(
+    async (aprovado: string, campos: { assinado?: boolean; link_termo?: string | null }): Promise<string | null> => {
+      const antes = alunos.find((a) => a.aprovado_id === aprovado)
+      if (!antes) return null
+      const aplicar = (c: { assinado?: boolean; link_termo?: string | null }) =>
+        setAlunos((l) =>
+          l.map((a) =>
+            a.aprovado_id === aprovado
+              ? { ...a, termo_assinado: c.assinado ?? a.termo_assinado, link_termo: c.link_termo === undefined ? a.link_termo : c.link_termo }
+              : a,
+          ),
+        )
+      aplicar(campos)
+      const gravar = () => supabase.from('presenca_termos').update(campos).eq('aprovado_id', aprovado).select('aprovado_id')
       const primeira = await gravar()
       let error = primeira.error
       if (!error && (primeira.data ?? []).length === 0) {
-        ;({ error } = await supabase.from('presenca_termos').insert({ aprovado_id: aprovado, assinado: !atual }))
+        ;({ error } = await supabase.from('presenca_termos').insert({ aprovado_id: aprovado, ...campos }))
         if (error?.code === '23505') ({ error } = await gravar())
       }
       if (error) {
         console.error('[PRESENCA] Erro ao salvar termo:', error)
-        trocar(atual)
-        return mensagemDeErro(error.code, error.message)
+        aplicar({ assinado: antes.termo_assinado, link_termo: antes.link_termo })
+        return error.code === '23514' ? 'Link inválido: use um endereço que comece com http:// ou https://.' : mensagemDeErro(error.code, error.message)
       }
       return null
     },
     [alunos],
   )
+  const alternarTermo = useCallback(
+    (aprovado: string) => gravarTermo(aprovado, { assinado: !(alunos.find((a) => a.aprovado_id === aprovado)?.termo_assinado ?? false) }),
+    [alunos, gravarTermo],
+  )
 
-  return { alunos, encontros, marcadas, loading, error, alternar, alternarTermo, refetch: carregar }
+  return { alunos, encontros, marcadas, loading, error, alternar, alternarTermo, gravarTermo, refetch: carregar }
 }

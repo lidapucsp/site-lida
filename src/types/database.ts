@@ -1315,15 +1315,19 @@ export interface Database {
         Row: {
           aprovado_id: string
           assinado: boolean
+          /** link opcional do documento (só http/https, até 500 caracteres) */
+          link_termo: string | null
           marcado_por: string | null
           marcado_em: string
         }
         Insert: {
           aprovado_id: string
           assinado?: boolean
+          link_termo?: string | null
         }
         Update: {
           assinado?: boolean
+          link_termo?: string | null
         }
         Relationships: []
       }
@@ -1452,7 +1456,7 @@ export interface Database {
       }
       presenca_alunos: {
         Args: { p_processo: string }
-        Returns: { aprovado_id: string; nome: string; ordem: number | null; termo_assinado: boolean }[]
+        Returns: { aprovado_id: string; nome: string; ordem: number | null; termo_assinado: boolean; link_termo: string | null }[]
       }
       criar_tarefas: {
         Args: {

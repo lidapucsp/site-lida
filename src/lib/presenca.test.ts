@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fimPadrao, inicioPadrao, mensagemDeErro, montarCsv, percentual, podeMarcarPresenca, podeVerPresenca } from './presenca'
+import { fimPadrao, montarXlsx, validarLink, inicioPadrao, mensagemDeErro, montarCsv, percentual, podeMarcarPresenca, podeVerPresenca } from './presenca'
 
 const cargo = (c: 'admin' | 'presidente' | 'diretor' | 'colaborador', area: string | null = null) =>
   ({ cargo: c, area_id: area }) as never
@@ -24,21 +24,21 @@ describe('presença', () => {
   })
   it('CSV com aspas e totais', () => {
     const csv = montarCsv(
-      [{ aprovado_id: 'a', nome: 'Ana "A"', termo_assinado: true }],
+      [{ aprovado_id: 'a', nome: 'Ana "A"', termo_assinado: true, link_termo: null }],
       [{ id: 'e', titulo: 'Aula 1', data: '2026-08-01' }],
       new Set(['a|e']),
     )
-    expect(csv).toContain('"Ana ""A""";"Presente";"1";"100%";"Sim"')
+    expect(csv).toContain('"Ana ""A""";"Presente";"1";"100%";"Sim";""')
     expect(csv).toContain('"Aula 1 (01/08/2026)"')
   })
   it('CSV neutraliza fórmulas', () => {
     const csv = montarCsv(
       [
-        { aprovado_id: 'a', nome: '=HYPERLINK("x")', termo_assinado: false },
-        { aprovado_id: 'b', nome: '+1', termo_assinado: false },
-        { aprovado_id: 'c', nome: '-2', termo_assinado: false },
-        { aprovado_id: 'd', nome: '@x', termo_assinado: false },
-        { aprovado_id: 'e', nome: '\uFF20x', termo_assinado: false },
+        { aprovado_id: 'a', nome: '=HYPERLINK("x")', termo_assinado: false, link_termo: null },
+        { aprovado_id: 'b', nome: '+1', termo_assinado: false, link_termo: null },
+        { aprovado_id: 'c', nome: '-2', termo_assinado: false, link_termo: null },
+        { aprovado_id: 'd', nome: '@x', termo_assinado: false, link_termo: null },
+        { aprovado_id: 'e', nome: '\uFF20x', termo_assinado: false, link_termo: null },
       ],
       [{ id: 'e1', titulo: '=1+1', data: '2026-08-01' }],
       new Set(),
@@ -55,5 +55,25 @@ describe('presença', () => {
     expect(mensagemDeErro('22023', 'Turma não publicada')).toContain('não foi publicada')
     expect(mensagemDeErro('42501', undefined)).toContain('permissão')
     expect(mensagemDeErro(undefined, undefined)).toContain('Tente de novo')
+  })
+  it('valida o link do termo', () => {
+    expect(validarLink('  ')).toEqual({ ok: true, valor: null })
+    expect(validarLink('https://drive.google.com/a')).toEqual({ ok: true, valor: 'https://drive.google.com/a' })
+    for (const ruim of ['javascript:alert(1)', 'ftp://x.com', 'https://x.com/a b', 'drive.google.com', 'data:text/html,x'])
+      expect(validarLink(ruim).ok).toBe(false)
+  })
+  it('Excel: gera um .xlsx de verdade, com texto seguro', async () => {
+    const blob = await montarXlsx(
+      [{ aprovado_id: 'a', nome: '=1+1', termo_assinado: true, link_termo: 'https://x.com/a' }],
+      [{ id: 'e', titulo: 'Aula 1', data: '2026-08-01' }],
+      new Set(['a|e']),
+    )
+    const { default: ExcelJS } = await import('exceljs')
+    const livro = new ExcelJS.Workbook()
+    await livro.xlsx.load(await blob.arrayBuffer())
+    const aba = livro.worksheets[0]
+    expect(aba.getRow(2).getCell(1).value).toBe("'=1+1")
+    expect(aba.getRow(2).getCell(2).value).toBe('Presente')
+    expect(aba.getRow(1).getCell(1).value).toBe('Nome')
   })
 })

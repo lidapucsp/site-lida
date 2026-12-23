@@ -221,7 +221,7 @@ Substitui a planilha. Tela `/presenca`: escolhe a turma e vê uma tabela com um 
 | Tabela | O que guarda |
 |---|---|
 | `presencas` | Uma linha = a pessoa esteve naquele encontro: `aprovado_id`, `calendario_id`, `marcado_por`, `marcado_em`. Desmarcar apaga a linha. |
-| `presenca_termos` | Termo assinado (sim/não) por `aprovado_id`, com `marcado_por` e `marcado_em`. |
+| `presenca_termos` | Termo assinado (sim/não) por `aprovado_id`, com o link opcional do documento (`link_termo`) e `marcado_por` e `marcado_em`. |
 
 **Só chaves**: nenhum nome, e-mail ou telefone é copiado. O nome vem de `processo_seletivo_aprovados` pela função `presenca_alunos(p_processo)`; as turmas, por `presenca_turmas()` (só quem pode ver executa; as regras das tabelas dos aprovados não mudaram).
 
@@ -236,8 +236,14 @@ Quem marcou e quando são carimbados por um gatilho (o cliente não escolhe); o 
 
 **Só vale o que faz sentido** (gatilho `presenca_valida`): presença só em aula ou oficina **ativa** (categoria; sem categoria, Reunião e Estudo contam como aula), da **mesma época da turma** (`periodo` "2026.2" = julho a dezembro de 2026) e de turma **publicada** (`exibir_site`). Turma não publicada só aparece e só recebe marcação de admin, presidente e `is_admin`. Para isso a turma precisa estar publicada no painel antes de marcar.
 
-**Termo:** o site grava com `update` e, se não existir linha, `insert`. O `upsert` do PostgREST não funciona de propósito: ele tenta atualizar também a chave (`aprovado_id`), e o banco só libera a coluna `assinado`.
+**Link do termo:** campo opcional (Drive etc.). O banco só aceita `http://` ou `https://`, sem espaços e até 500 caracteres (`CHECK presenca_termos_link_http`); `javascript:`, `data:` e `ftp:` são recusados. Quem pode marcar a presença edita o link; quem só vê tem o atalho. Na tela, ícone de corrente ao lado da caixa do termo.
+
+**Exportar:** botões CSV e Excel (.xlsx). O Excel usa `exceljs`, carregado só ao clicar. Nas duas saídas, texto que começa com `=`, `+`, `-`, `@` ou `＠` ganha um apóstrofo (evita fórmula). O `exceljs` traz avisos do `npm audit` em dependências dele (`unzipper`, `uuid`); o site só **escreve** planilhas, nunca abre arquivo de fora, e o código só roda no navegador de quem exporta.
+
+**Tom:** a presença não é obrigatória em tudo (há quem participe só pelo online). A tela diz isso no topo e mostra os percentuais só como controle: sem cores de alerta nem faixa mínima.
+
+**Termo (gravação):** o site grava com `update` e, se não existir linha, `insert`. O `upsert` do PostgREST não funciona de propósito: ele tenta atualizar também a chave (`aprovado_id`), e o banco só libera a coluna `assinado`.
 
 **Para o AUTO-02 (certificados):** presença de uma pessoa = `select count(*) from presencas where aprovado_id = ...`; encontros da turma = `calendario` ativo de aula/oficina no período. O percentual da tela usa os encontros ativos desde a data escolhida (padrão: 1º/jan ou 1º/jul do ano da turma, pelo `periodo` "2026.2").
 
-Aplicar (depois de PERM-02 e SITE-07): `migrations/20261222000001_pres01_presenca.sql`, depois `auditoria/pres-01-confirmar.sql` (9 linhas `ok = true`). Desfazer: `reversao/20261222000001_pres01_presenca.sql` (apaga as presenças marcadas). Regras da tela em `src/lib/presenca.ts`: mudou lá no banco, mude aqui. Testes: `testes/30_presenca.sql`.
+Aplicar (depois de PERM-02 e SITE-07): `migrations/20261222000001_pres01_presenca.sql`, depois `auditoria/pres-01-confirmar.sql` (10 linhas `ok = true`). Desfazer: `reversao/20261222000001_pres01_presenca.sql` (apaga as presenças marcadas). Regras da tela em `src/lib/presenca.ts`: mudou lá no banco, mude aqui. Testes: `testes/30_presenca.sql`.
