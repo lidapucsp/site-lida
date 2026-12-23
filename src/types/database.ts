@@ -1595,7 +1595,7 @@ export interface Database {
       }
       // AUTO-02: registra os certificados (nome, atividade e data vêm do banco) e devolve as linhas com o código
       emitir_certificados: {
-        Args: { p_calendario: string; p_aprovados: string[]; p_horas: number; p_texto: string; p_assinaturas?: string[] }
+        Args: { p_calendario: string; p_aprovados: string[]; p_horas: number; p_texto: string; p_assinaturas?: string[]; p_reemitir?: boolean }
         Returns: Database['public']['Tables']['certificados']['Row'][]
       }
       // AUTO-02 (opcional): verificação pública pelo código

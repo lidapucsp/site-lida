@@ -131,8 +131,13 @@ create policy "Certificados: ver" on public.certificados for select to authentic
 -- 4) Emitir (registrar) certificados: o nome, a atividade e a data vêm do banco, não do cliente
 -- ============================================================
 
+-- versão anterior (5 parâmetros, sem p_reemitir): sai para não ficar duas funções com o mesmo nome
+drop function if exists public.emitir_certificados(uuid, uuid[], numeric, text, uuid[]);
+
+-- Quem já recebeu certificado da atividade só recebe outro com p_reemitir = true (evita emissão em duplicidade sem querer).
 create or replace function public.emitir_certificados(
-  p_calendario uuid, p_aprovados uuid[], p_horas numeric, p_texto text, p_assinaturas uuid[] default '{}'
+  p_calendario uuid, p_aprovados uuid[], p_horas numeric, p_texto text, p_assinaturas uuid[] default '{}',
+  p_reemitir boolean default false
 ) returns setof public.certificados
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -161,6 +166,9 @@ begin
   if not found then
     raise exception 'Atividade não encontrada' using errcode = '22023';
   end if;
+  if v_ativo is not true then
+    raise exception 'Atividade inativa no calendário' using errcode = '22023';
+  end if;
   if coalesce(v_categoria, case when v_tipo in ('Reunião', 'Estudo') then 'aula' else 'evento' end) not in ('aula', 'oficina') then
     raise exception 'Só aula ou oficina tem certificado' using errcode = '22023';
   end if;
@@ -181,6 +189,11 @@ begin
     end if;
     if not exists (select 1 from public.presencas pr where pr.aprovado_id = v_a and pr.calendario_id = p_calendario) then
       raise exception 'Sem presença marcada nessa atividade' using errcode = '22023';
+    end if;
+
+    if not coalesce(p_reemitir, false)
+       and exists (select 1 from public.certificados c where c.aprovado_id = v_a and c.calendario_id = p_calendario) then
+      raise exception 'Já emitido para % nessa atividade (use a reemissão para gerar outro)', v_nome using errcode = '22023';
     end if;
 
     loop  -- código aleatório de 8 caracteres; repete se já existir
@@ -209,8 +222,8 @@ language sql stable security definer set search_path = public, pg_temp as $$
    where c.codigo = upper(btrim(p_codigo))
 $$;
 
-revoke all on function public.emitir_certificados(uuid, uuid[], numeric, text, uuid[]), public.verificar_certificado(text) from public, anon;
-grant execute on function public.emitir_certificados(uuid, uuid[], numeric, text, uuid[]) to authenticated;
+revoke all on function public.emitir_certificados(uuid, uuid[], numeric, text, uuid[], boolean), public.verificar_certificado(text) from public, anon;
+grant execute on function public.emitir_certificados(uuid, uuid[], numeric, text, uuid[], boolean) to authenticated;
 grant execute on function public.verificar_certificado(text) to anon, authenticated;
 
 -- ============================================================

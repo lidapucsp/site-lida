@@ -70,10 +70,11 @@ insert into public.processo_seletivo_aprovados (processo_id, nome, ordem)
 insert into public.calendario (titulo, data, categoria, tipo) values
   ('Aula 1', '2026-08-01', 'aula', 'Reunião'), ('Oficina 1', '2026-08-08', 'oficina', 'Reunião'),
   ('Evento 1', '2026-08-15', 'evento', 'Evento');
+insert into public.calendario (titulo, data, categoria, tipo, ativo) values ('Aula inativa', '2026-08-22', 'aula', 'Reunião', false);
 alter table public.presencas disable trigger presencas_valida;  -- só para criar presença em evento (a regra de certificado também barra)
 insert into public.presencas (aprovado_id, calendario_id) values
   (teste.apr('Ana Teste'), teste.enc('Aula 1')), (teste.apr('Ana Teste'), teste.enc('Evento 1')),
-  (teste.apr('Carla Oculta'), teste.enc('Aula 1'));
+  (teste.apr('Carla Oculta'), teste.enc('Aula 1')), (teste.apr('Ana Teste'), teste.enc('Aula inativa'));
 alter table public.presencas enable trigger presencas_valida;
 insert into public.certificado_assinaturas (nome, cargo, arquivo, padrao, ordem) values
   ('Presidente Fictícia', 'Presidente', 'assinaturas/a1.png', true, 1),
@@ -120,9 +121,14 @@ select teste.ok((select count(*) from public.certificados where nome = 'Ana Test
                    and assinaturas = 'Presidente Fictícia (Presidente)') = 1,
   'registro com nome, atividade, data, horas, código, emissor e assinaturas vindos do banco');
 select teste.ok((select count(*) from public.verificar_certificado((select lower(codigo) from public.certificados limit 1))) = 1, 'verificação aceita o código em minúsculas');
-select teste.ok((select count(*) from public.emitir_certificados(teste.enc('Aula 1'), array[teste.apr('Ana Teste'), teste.apr('Ana Teste')], 3.5, 'Outro')) = 1, 'pessoa repetida na lista sai uma vez; reemitir é permitido');
+select teste.nega($$ select * from public.emitir_certificados(teste.enc('Aula 1'), array[teste.apr('Ana Teste')], 2, 'x') $$, 'não emite de novo sem pedir reemissão', '22023');
+select teste.ok((select count(*) from public.certificados) = 1, 'a recusa não deixou registro');
+select teste.ok((select count(*) from public.emitir_certificados(teste.enc('Aula 1'), array[teste.apr('Ana Teste'), teste.apr('Ana Teste')], 3.5, 'Outro', '{}', true)) = 1, 'pessoa repetida na lista sai uma vez; com p_reemitir = true reemite');
+select teste.nega($$ select * from public.emitir_certificados(teste.enc('Aula 1'), array[teste.apr('Ana Teste')], 2, 'x', '{}', false) $$, 'p_reemitir false explícito também recusa', '22023');
 select teste.ok((select count(distinct codigo) from public.certificados) = 2, 'cada emissão tem código próprio');
 select teste.nega($$ select * from public.emitir_certificados(teste.enc('Aula 1'), array[teste.apr('Bia Teste')], 2, 'x') $$, 'não emite para quem não estava presente', '22023');
+select teste.nega($$ select * from public.emitir_certificados(teste.enc('Aula 1'), array[teste.apr('Ana Teste'), teste.apr('Bia Teste')], 2, 'x') $$, 'lote com alguém já emitido ou ausente é recusado inteiro', '22023');
+select teste.nega($$ select * from public.emitir_certificados(teste.enc('Aula inativa'), array[teste.apr('Ana Teste')], 2, 'x') $$, 'não emite para atividade inativa', '22023');
 select teste.nega($$ select * from public.emitir_certificados(teste.enc('Evento 1'), array[teste.apr('Ana Teste')], 2, 'x') $$, 'não emite para evento (só aula ou oficina)', '22023');
 select teste.nega($$ select * from public.emitir_certificados(teste.enc('Aula 1'), array[teste.apr('Carla Oculta')], 2, 'x') $$, 'acadêmico não emite para turma não publicada', '22023');
 select teste.nega($$ select * from public.emitir_certificados(teste.enc('Aula 1'), array[teste.apr('Ana Teste')], 0, 'x') $$, 'horas zero', '22023');
@@ -140,7 +146,7 @@ select teste.nega($$ insert into storage.objects (bucket_id, name) values ('cert
 select teste.ok(teste.linhas($$ delete from storage.objects $$) = 0, 'acadêmico não apaga arquivo');
 select teste.como('dir_adm');
 select teste.ok((select count(*) from public.certificados) = 2, 'administrativo vê os registros');
-select teste.ok((select count(*) from public.emitir_certificados(teste.enc('Aula 1'), array[teste.apr('Ana Teste')], 2, 'x')) = 1, 'administrativo emite');
+select teste.ok((select count(*) from public.emitir_certificados(teste.enc('Aula 1'), array[teste.apr('Ana Teste')], 2, 'x', '{}', true)) = 1, 'administrativo emite');
 
 -- ------------------------------------------------------------
 -- Presidente, admin e is_admin: cadastram e removem

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dataPorExtenso, formatarHoras, gerarPdf, lerHoras, podeGerirCertificados, preencherTexto, TEXTO_PADRAO } from './certificado'
+import { dataPorExtenso, formatarHoras, gerarPdf, lerHoras, podeGerirCertificados, preencherTexto, reduzirImagem, TEXTO_PADRAO } from './certificado'
 
 describe('certificado', () => {
   it('troca as variáveis, sem diferenciar maiúscula, e deixa o resto', () => {
@@ -35,5 +35,10 @@ describe('certificado', () => {
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-')
     const { PDFDocument } = await import('pdf-lib')
     expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2)
+  })
+  it('sem canvas (ou imagem ilegível) a redução devolve a imagem original', async () => {
+    const lixo = new Uint8Array([1, 2, 3])
+    expect(await reduzirImagem(lixo, 600)).toBe(lixo)
+    expect(await reduzirImagem(lixo, 600, true)).toBe(lixo)
   })
 })

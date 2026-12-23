@@ -21,6 +21,7 @@ begin
   end if;
 end $$;
 
+drop function if exists public.emitir_certificados(uuid, uuid[], numeric, text, uuid[], boolean);
 drop function if exists public.emitir_certificados(uuid, uuid[], numeric, text, uuid[]);
 drop function if exists public.verificar_certificado(text);
 drop table if exists public.certificados;

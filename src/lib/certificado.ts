@@ -82,6 +82,37 @@ const COR = {
 
 const epng = (b: Uint8Array) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47
 
+/**
+ * Reduz a imagem antes de embutir: o PDF é desenhado uma vez por página, mas a imagem entra uma só vez no arquivo.
+ * `jpeg` converte para JPEG (fundo sem transparência); senão mantém PNG (assinatura, logo e mascote têm transparência).
+ * Sem canvas (testes) ou se falhar, devolve a original.
+ */
+export async function reduzirImagem(bytes: Uint8Array, maiorLado: number, jpeg = false): Promise<Uint8Array> {
+  try {
+    if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return bytes
+    const bmp = await createImageBitmap(new Blob([bytes.slice().buffer]))
+    const k = Math.min(1, maiorLado / Math.max(bmp.width, bmp.height))
+    if (k === 1 && !jpeg) return bytes
+    const c = document.createElement('canvas')
+    c.width = Math.max(1, Math.round(bmp.width * k))
+    c.height = Math.max(1, Math.round(bmp.height * k))
+    const x = c.getContext('2d')
+    if (!x) return bytes
+    if (jpeg) {
+      x.fillStyle = '#fff'
+      x.fillRect(0, 0, c.width, c.height)
+    }
+    x.drawImage(bmp, 0, 0, c.width, c.height)
+    bmp.close()
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, jpeg ? 'image/jpeg' : 'image/png', 0.85))
+    if (!blob) return bytes
+    const novo = new Uint8Array(await blob.arrayBuffer())
+    return novo.length < bytes.length || jpeg ? novo : bytes
+  } catch {
+    return bytes
+  }
+}
+
 /** Devolve o PDF com uma página por item. */
 export async function gerarPdf(itens: ItemPdf[], op: OpcoesPdf): Promise<Uint8Array> {
   if (itens.length === 0) throw new Error('Nenhum certificado para gerar')
@@ -94,10 +125,11 @@ export async function gerarPdf(itens: ItemPdf[], op: OpcoesPdf): Promise<Uint8Ar
   const negrito = await doc.embedFont(StandardFonts.TimesRomanBold)
   const italico = await doc.embedFont(StandardFonts.TimesRomanItalic)
   const embutir = (b: Uint8Array) => (epng(b) ? doc.embedPng(b) : doc.embedJpg(b))
-  const fundo = op.fundo ? await embutir(op.fundo) : null
-  const logo = !fundo && op.logo ? await embutir(op.logo) : null
-  const mascote = !fundo && op.mascote ? await embutir(op.mascote) : null
-  const imagensAssin = await Promise.all(op.assinaturas.map((a) => (a.imagem ? embutir(a.imagem) : null)))
+  // cada imagem entra uma vez no arquivo e as páginas só a desenham de novo; antes, reduz o tamanho
+  const fundo = op.fundo ? await embutir(await reduzirImagem(op.fundo, 2000, true)) : null
+  const logo = !fundo && op.logo ? await embutir(await reduzirImagem(op.logo, 300)) : null
+  const mascote = !fundo && op.mascote ? await embutir(await reduzirImagem(op.mascote, 600)) : null
+  const imagensAssin = await Promise.all(op.assinaturas.map(async (a) => (a.imagem ? embutir(await reduzirImagem(a.imagem, 600)) : null)))
 
   // Fontes padrão só escrevem Latin-1: o que não couber vira "?" em vez de quebrar a geração
   const seguro = (f: typeof normal, t: string) => {
@@ -111,7 +143,10 @@ export async function gerarPdf(itens: ItemPdf[], op: OpcoesPdf): Promise<Uint8Ar
 
   const L = 841.89
   const A = 595.28
+  let feitos = 0
   for (const item of itens) {
+    // devolve o controle à aba de vez em quando (lote grande não congela a tela)
+    if (feitos++ % 25 === 24) await new Promise((r) => setTimeout(r))
     const pg = doc.addPage([L, A])
     if (fundo) {
       const k = Math.max(L / fundo.width, A / fundo.height)
@@ -209,5 +244,5 @@ export async function gerarPdf(itens: ItemPdf[], op: OpcoesPdf): Promise<Uint8Ar
     const origem = typeof window !== 'undefined' ? window.location.origin.replace(/^https?:\/\//, '') : ''
     centro(item.codigo ? `Código de verificação: ${item.codigo}${origem ? ` · ${origem}/verificar/${item.codigo}` : ''}` : 'PRÉ-VISUALIZAÇÃO · sem código', 44, italico, 9, COR.navy)
   }
-  return doc.save()
+  return doc.save({ objectsPerTick: 100 })
 }

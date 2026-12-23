@@ -165,6 +165,20 @@ describe('certificados (AUTO-02)', () => {
     expect(screen.queryByLabelText('Certificados de Aula 1 01/08')).not.toBeInTheDocument()
   })
 
+  it('quem já recebeu vem desmarcado e reemitir pede confirmação', async () => {
+    banco.certificados = [{ aprovado_id: 'a1', calendario_id: 'e1', horas: 2, texto: 'Texto {nome}' }]
+    abrir()
+    fireEvent.click(await screen.findByLabelText('Certificados de Aula 1 01/08'))
+    const caixa = await screen.findByRole('checkbox', { name: /Ana Teste/ })
+    await waitFor(() => expect(screen.getByText(/já emitido/)).toBeInTheDocument())
+    expect(caixa).not.toBeChecked()
+    fireEvent.click(caixa)
+    fireEvent.click(screen.getByRole('button', { name: /Gerar certificado/ }))
+    expect(await screen.findByText(/já recebeu 1 certificado/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Emitir outro com novo código/ })).toBeInTheDocument()
+    delete banco.certificados
+  })
+
   it('abre a janela com a pessoa e a atividade escolhidas', async () => {
     abrir()
     fireEvent.click(await screen.findByLabelText('Certificado de Ana Teste'))

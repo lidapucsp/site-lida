@@ -193,6 +193,8 @@ export async function emitirCertificados(v: {
   horas: number
   texto: string
   assinaturas: string[]
+  /** Confirmado pela pessoa: gera outro certificado para quem já recebeu desta atividade. */
+  reemitir?: boolean
 }): Promise<Certificado[]> {
   const { data, error } = await supabase.rpc('emitir_certificados', {
     p_calendario: v.calendario,
@@ -200,11 +202,12 @@ export async function emitirCertificados(v: {
     p_horas: v.horas,
     p_texto: v.texto,
     p_assinaturas: v.assinaturas,
+    p_reemitir: v.reemitir ?? false,
   })
   if (error) {
     console.error('[CERTIFICADOS] Erro ao emitir:', error)
     if (error.code === '42501') throw new Error('Você não tem permissão para emitir certificados.')
-    if (error.code === '22023') throw new Error(`O banco recusou: ${error.message}.`)
+    if (error.code === '22023') throw new Error(`O banco recusou: ${error.message}.`)  // já emitido, inativa, sem presença...
     throw new Error('Não foi possível registrar os certificados. Tente de novo.')
   }
   return data ?? []

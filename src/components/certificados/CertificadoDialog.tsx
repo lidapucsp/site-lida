@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Download, Eye, Settings2 } from 'lucide-react'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -50,7 +51,12 @@ export default function CertificadoDialog({ aberto, onFechar, encontros, alunos,
   const horas = lerHoras(horasTexto)
   const encontro = encontros.find((e) => e.id === encontroId)
   const presentes = useMemo(() => alunos.filter((a) => marcadas.has(chave(a.aprovado_id, encontroId))), [alunos, marcadas, encontroId])
-  const selecionados = presentes.filter((a) => (escolha ?? new Set(presentes.map((p) => p.aprovado_id))).has(a.aprovado_id))
+  const jaEmitidos = (id: string) => emissoes.porPessoa.get(`${id}|${encontroId}`) ?? 0
+  // padrão: só quem ainda não recebeu; quem já recebeu entra se a pessoa marcar de propósito
+  const padraoNovos = () => new Set(presentes.filter((p) => jaEmitidos(p.aprovado_id) === 0).map((p) => p.aprovado_id))
+  const selecionados = presentes.filter((a) => (escolha ?? padraoNovos()).has(a.aprovado_id))
+  const repetidos = selecionados.filter((a) => jaEmitidos(a.aprovado_id) > 0)
+  const [confirmando, setConfirmando] = useState(false)
   const marcadasAssin = assinEd ?? new Set(assin.assinaturas.filter((a) => a.padrao).map((a) => a.id))
 
   useEffect(
@@ -107,12 +113,14 @@ export default function CertificadoDialog({ aberto, onFechar, encontros, alunos,
     }
   }
 
-  const gerar = async () => {
+  const gerar = async (reemitir = false) => {
     const erro = validar()
     if (erro || !encontro || horas === null) return void toast.error(erro)
+    setConfirmando(false)
     setOcupado(true)
     try {
       const linhas = await emitirCertificados({
+        reemitir,
         calendario: encontro.id,
         aprovados: selecionados.map((a) => a.aprovado_id),
         horas,
@@ -137,7 +145,7 @@ export default function CertificadoDialog({ aberto, onFechar, encontros, alunos,
   }
 
   const alternarPessoa = (id: string) => {
-    const base = new Set(escolha ?? presentes.map((p) => p.aprovado_id))
+    const base = new Set(escolha ?? padraoNovos())
     if (base.has(id)) base.delete(id)
     else base.add(id)
     setEscolha(base)
@@ -192,6 +200,9 @@ export default function CertificadoDialog({ aberto, onFechar, encontros, alunos,
             <>
               <div className="mb-1 flex gap-3 px-1 text-xs">
                 <button type="button" className="text-gold-dark underline" onClick={() => { setEscolha(null); limparPrevia() }}>
+                  Só quem ainda não recebeu
+                </button>
+                <button type="button" className="text-gold-dark underline" onClick={() => { setEscolha(new Set(presentes.map((p) => p.aprovado_id))); limparPrevia() }}>
                   Todos
                 </button>
                 <button type="button" className="text-gold-dark underline" onClick={() => { setEscolha(new Set()); limparPrevia() }}>
@@ -200,7 +211,7 @@ export default function CertificadoDialog({ aberto, onFechar, encontros, alunos,
               </div>
               <ul className="max-h-40 overflow-y-auto">
                 {presentes.map((a) => {
-                  const ja = emissoes.porPessoa.get(`${a.aprovado_id}|${encontroId}`) ?? 0
+                  const ja = jaEmitidos(a.aprovado_id)
                   return (
                     <li key={a.aprovado_id}>
                       <label className="flex min-h-10 items-center gap-2 px-1 text-sm">
@@ -301,11 +312,38 @@ export default function CertificadoDialog({ aberto, onFechar, encontros, alunos,
           <Button type="button" variant="outline" disabled={ocupado} onClick={() => void previsualizar()}>
             <Eye /> Pré-visualizar
           </Button>
-          <Button type="button" disabled={ocupado} onClick={() => void gerar()}>
+          <Button type="button" disabled={ocupado} onClick={() => (repetidos.length > 0 ? setConfirmando(true) : void gerar())}>
             <Download /> {selecionados.length > 1 ? `Gerar ${selecionados.length} certificados` : 'Gerar certificado'}
           </Button>
         </div>
       </DialogContent>
+
+      <AlertDialog open={confirmando} onOpenChange={setConfirmando}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Emitir outro certificado?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div>
+                <p>
+                  {repetidos.length === 1 ? 'Esta pessoa já recebeu' : `${repetidos.length} pessoas já receberam`} certificado desta atividade. Emitir outro gera um novo código; o anterior continua válido.
+                </p>
+                <ul className="mt-2 max-h-32 list-disc overflow-y-auto pl-5">
+                  {repetidos.map((a) => (
+                    <li key={a.aprovado_id}>
+                      {a.nome}: já recebeu {jaEmitidos(a.aprovado_id)} certificado(s)
+                    </li>
+                  ))}
+                </ul>
+                {selecionados.length > repetidos.length && <p className="mt-2">As outras {selecionados.length - repetidos.length} pessoa(s) recebem o primeiro certificado.</p>}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void gerar(true)}>Emitir outro com novo código</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   )
 }
