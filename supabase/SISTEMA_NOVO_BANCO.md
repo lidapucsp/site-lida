@@ -259,7 +259,7 @@ Quem marcou e quando são carimbados por um gatilho (o cliente não escolhe); o 
 
 **Termo (gravação):** o site grava com `update` e, se não existir linha, `insert`. O `upsert` do PostgREST não funciona de propósito: ele tenta atualizar também a chave (`aprovado_id`), e o banco só libera a coluna `assinado`.
 
-**Para o AUTO-02 (certificados):** presença de uma pessoa = `select count(*) from presencas where aprovado_id = ...`; encontros da turma = `calendario` ativo de aula/oficina no período. O percentual da tela usa os encontros ativos desde a data escolhida (padrão: 1º/jan ou 1º/jul do ano da turma, pelo `periodo` "2026.2").
+**Para o AUTO-02 (certificados, já feito; ver a seção própria abaixo):** presença de uma pessoa = `select count(*) from presencas where aprovado_id = ...`; encontros da turma = `calendario` ativo de aula/oficina no período. O percentual da tela usa os encontros ativos desde a data escolhida (padrão: 1º/jan ou 1º/jul do ano da turma, pelo `periodo` "2026.2").
 
 Aplicar (depois de PERM-02 e SITE-07): `migrations/20261222000001_pres01_presenca.sql`, depois `auditoria/pres-01-confirmar.sql` (10 linhas `ok = true`). Desfazer: `reversao/20261222000001_pres01_presenca.sql` (apaga as presenças marcadas). Regras da tela em `src/lib/presenca.ts`: mudou lá no banco, mude aqui. Testes: `testes/30_presenca.sql`.
 
@@ -296,3 +296,36 @@ Mais regras: só tarefa **a fazer, em andamento ou em revisão**, e não arquiva
 **Tela:** o cartão mostra responsável, "Criada por" (ou "Repassada por"), e o prazo com destaque discreto: vencida e "vence hoje" em vermelho, "vence em até 3 dias" em dourado, o resto só a data. Há filtro por prazo (vencidas; vencidas e próximos 7 dias; sem prazo), ordem por prazo, o filtro por pessoa de antes, e o botão **Meus prazos** (minhas tarefas abertas vencidas ou que vencem em até 7 dias). O cartão aberto mostra o **Histórico** em linha do tempo. Regras da tela: `src/lib/permissoesTarefas.ts` (`candidatosAoRepasse`, espelho de `motivo_sem_repasse`) e `src/lib/prazos.ts`. Mudou no banco, mude lá.
 
 **Aplicar** (depois da TAR-02): `migrations/20261224000001_tar04_redistribuicao_prazos.sql`, depois `auditoria/tar-04-confirmar.sql` (5 linhas `ok = true`). Só acrescenta: duas colunas, um gatilho e duas funções; nada existente muda. Desfazer: `reversao/20261224000001_tar04_redistribuicao_prazos.sql` (os registros `repassar` já gravados ficam no histórico). Testes: `testes/40_repasse_tarefas.sql` (inclui colaborador repassando, pessoa de outra área e membro sem cargo).
+
+## Certificados em PDF (AUTO-02)
+
+Gera o certificado **no navegador** (biblioteca `pdf-lib`, carregada só ao abrir a janela; cerca de 175 kB comprimidos), a partir da presença marcada em `/presenca`. Sem serviço externo, sem e-mail por enquanto. **O PDF não é guardado**: o banco guarda só o registro de cada emissão e as configurações.
+
+**Na tela `/presenca`** (só quem marca presença vê): ícone de medalha na coluna de cada aula/oficina (todos os presentes) e na linha de cada pessoa (só habilitado se ela tem presença). A janela deixa escolher a atividade, desmarcar pessoas, ajustar **horas**, **texto**, **assinaturas** e **fundo**, e tem "Pré-visualizar". Ao gerar, baixa um PDF com uma página por pessoa. As horas e o texto já vêm do último certificado emitido; pessoas que já receberam aparecem com "já emitido", **vêm desmarcadas**, e marcá-las exige confirmar "emitir outro com novo código" (o anterior continua válido). Lote misto: os novos emitem e os já emitidos só com a confirmação.
+
+**Texto:** variáveis `{nome}`, `{atividade}`, `{data}` (por extenso) e `{horas}`. O registro guarda o texto com as variáveis.
+
+**Fundo:** o padrão do LIDA é **desenhado pelo site** (creme, borda navy e dourada, logo e mascote de `public/`). Outras imagens enviadas viram opções na escolha do fundo.
+
+| Tabela | O que guarda |
+|---|---|
+| `certificados` | Uma linha por emissão: `codigo` (8 letras/números sem 0, O, 1, I; único), `aprovado_id`, `calendario_id`, **`nome` e `atividade` copiados** (o registro vale mesmo se a turma ou a aula mudar), `data_atividade`, `horas`, `texto`, `assinaturas` (nomes usados), `emitido_por`, `emitido_em`. Contém o nome de quem recebeu. |
+| `certificado_assinaturas` | `nome`, `cargo`, `arquivo` (caminho no bucket), `padrao` (já vem marcada), `ordem`. |
+| `certificado_fundos` | `nome`, `arquivo` (caminho no bucket). |
+
+**Arquivos:** bucket **privado** `certificados` do Supabase Storage (pastas `assinaturas/` e `fundos/`, só PNG/JPG, até 2 MB). Nunca em `public/` nem no git. O navegador baixa a imagem com a sessão de quem está logado e a embute no PDF.
+
+| | Emite e lê (assinaturas, fundos, registros, arquivos) | Cadastra e remove assinaturas e fundos |
+|---|---|---|
+| Admin, presidente, `is_admin` | sim | **sim** |
+| Diretor e colaborador de Administrativo e de Acadêmico | sim | não |
+| Marketing, Tecnologia, Parcerias | não | não |
+| Sem cargo, visitante | não | não |
+
+**Emitir só pela função** `emitir_certificados(p_calendario, p_aprovados, p_horas, p_texto, p_assinaturas, p_reemitir)`: ninguém insere nem altera `certificados` direto. A função confere a permissão (`pode_marcar_presenca`), que a atividade é aula/oficina **e está ativa no calendário**, que a pessoa **tem presença marcada** nela e que a turma está publicada (turma oculta: só admin e presidência); **pega nome, atividade e data do banco** (o cliente não escolhe) e gera o código. **Quem já recebeu certificado da atividade é recusado**, a menos que `p_reemitir = true` (a janela só manda `true` depois da confirmação); a recusa cancela o lote inteiro. Horas de 0,5 a 200; texto até 2000 caracteres; até 300 pessoas por vez. O site usa o que a função devolveu para desenhar o PDF, então o código impresso é sempre o registrado.
+
+**Verificação pública (opcional, feita):** `/verificar/CODIGO` chama `verificar_certificado(codigo)`, que o visitante pode executar e devolve **só** nome, atividade, data e horas do código exato, ou nada. O PDF traz o código e o endereço. Se não quiser a página, basta tirar a rota; o banco continua igual.
+
+**Limites conhecidos:** as fontes do PDF (Times) só escrevem Latin-1; caractere fora disso (por exemplo, nome em outro alfabeto) sai como "?". **Tamanho do PDF:** as imagens entram uma só vez no arquivo (as páginas só as desenham de novo) e são reduzidas antes (mascote 600 px, logo 300 px, assinatura 600 px, fundo enviado 2000 px em JPEG). Medido no navegador: 1 certificado ≈ 195 kB, 48 ≈ 280 kB, 300 ≈ 740 kB, sem travar a aba. Se a geração do PDF falhar depois de o banco registrar, os registros ficam e a pessoa gera de novo (com outro código). Sem validade/revogação de código nesta versão.
+
+Aplicar (depois de PERM-02 e PRES-01): `migrations/20261226000000_auto02_certificados.sql`, depois `auditoria/auto-02-confirmar.sql` (8 linhas `ok = true`). No Supabase real, confirmar em Storage que o bucket `certificados` existe e está privado. Desfazer: `reversao/20261226000000_auto02_certificados.sql` (apaga os registros; os arquivos do bucket precisam ser removidos no painel). Regras da tela em `src/lib/certificado.ts` (`podeGerirCertificados` repete `pode_gerir_certificados`). Testes: `testes/50_certificados.sql`, `src/lib/certificado.test.ts`, `src/pages/Presenca.test.tsx`.

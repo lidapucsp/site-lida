@@ -1482,6 +1482,48 @@ export interface Database {
         Update: Record<string, never>
         Relationships: []
       }
+      // AUTO-02: assinaturas, fundos e registro dos certificados (arquivos no bucket privado "certificados")
+      certificado_assinaturas: {
+        Row: {
+          id: string
+          nome: string
+          cargo: string
+          arquivo: string
+          padrao: boolean
+          ordem: number
+          criado_por: string | null
+          criado_em: string
+        }
+        Insert: { nome: string; cargo: string; arquivo: string; padrao?: boolean; ordem?: number }
+        Update: { nome?: string; cargo?: string; padrao?: boolean; ordem?: number }
+        Relationships: []
+      }
+      certificado_fundos: {
+        Row: { id: string; nome: string; arquivo: string; criado_por: string | null; criado_em: string }
+        Insert: { nome: string; arquivo: string }
+        Update: { nome?: string }
+        Relationships: []
+      }
+      certificados: {
+        Row: {
+          id: string
+          codigo: string
+          aprovado_id: string | null
+          calendario_id: string | null
+          nome: string
+          atividade: string
+          data_atividade: string
+          horas: number
+          texto: string
+          assinaturas: string | null
+          emitido_por: string | null
+          emitido_em: string
+        }
+        // somente leitura: emita por emitir_certificados
+        Insert: Record<string, never>
+        Update: Record<string, never>
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -1550,6 +1592,16 @@ export interface Database {
       excluir_tarefa: {
         Args: { p_tarefa: string }
         Returns: undefined
+      }
+      // AUTO-02: registra os certificados (nome, atividade e data vêm do banco) e devolve as linhas com o código
+      emitir_certificados: {
+        Args: { p_calendario: string; p_aprovados: string[]; p_horas: number; p_texto: string; p_assinaturas?: string[]; p_reemitir?: boolean }
+        Returns: Database['public']['Tables']['certificados']['Row'][]
+      }
+      // AUTO-02 (opcional): verificação pública pelo código
+      verificar_certificado: {
+        Args: { p_codigo: string }
+        Returns: { nome: string; atividade: string; data_atividade: string; horas: number }[]
       }
     }
     Enums: {
