@@ -181,11 +181,31 @@ Depois, publicar as funções (ver o relatório do PERM-05): `supabase functions
 
 Desfazer: `reversao/20261217000000_perm05_edicao_por_area.sql` (devolve os 3 gatilhos ao que a SEG-02 deixou; antes de reverter a `…000002`, reverta esta). Se as funções já foram publicadas, republique a versão anterior delas: a presidente deixa de passar pelo banco, mas as funções ainda a aceitariam.
 
+## Reuniões internas e atas (REU-01)
+
+Tabela `reunioes_internas`: data, título, participantes, pauta, ata, transcrição, encaminhamentos (textos), `anexos` (lista de links do Drive, `{titulo, url}`), `restrita` (só diretoria), `arquivada_em`, `criado_por`. O autor e a data de alteração são carimbados pelo banco (gatilho), não vêm do navegador.
+
+| | Vê as abertas | Vê as restritas | Cria, edita, arquiva | **Apaga de vez** |
+|---|---|---|---|---|
+| Admin, presidente, admin do painel (`is_admin`) | sim | sim | sim | **sim** |
+| Diretor de qualquer área | sim | sim | sim | **não** |
+| Colaborador | sim | **não** | não | não |
+| Membro sem cargo, visitante | não | não | não | não |
+
+Funções novas (`lida_interno`): `reunioes_ve`, `reunioes_edita`, `reunioes_apaga`, `eh_diretor_de_alguma_area`. Regras: "Reuniões: cargo vê abertas", "diretoria vê todas", "diretoria cria", "diretoria edita", "presidência apaga". Migration aditiva: não altera nenhuma tabela nem regra existente (a tabela `aulas`, das reuniões públicas do site, segue igual).
+
+**Na tela:** `/reunioes-internas` (lista com busca por título e texto, arquivadas, nova reunião) e `/reunioes-internas/:id` (detalhe, editar, arquivar, apagar). Link "Reuniões" na Área de Membros e no Painel Admin só para quem pode ver. Regras da tela em `src/lib/reunioes.ts` (repetem as do banco: mudou lá, mude aqui). Links de anexo só abrem se forem http(s).
+
+**Aplicar:** depois das migrations do sistema novo, no SQL Editor: `migrations/20261222000000_reu01_reunioes_internas.sql` e `auditoria/reu-01-confirmar.sql` (as 7 linhas devem mostrar `ok = true`). **Desfazer:** `reversao/20261222000000_reu01_reunioes_internas.sql` (apaga a tabela e as atas dentro dela). Testes: `30_reunioes_internas.sql`, chamado por `rodar.sh`.
+
+Ideias fora do escopo: resumo automático da transcrição por IA e integração com o Google Meet.
+
 ## Telas
 
 | Rota | Quem usa |
 |---|---|
 | `/quadro` | Quem tem cargo. Link "Tarefas" na Área de Membros e no Painel Admin. |
+| `/reunioes-internas` | Quem tem cargo e admin do painel; criar e editar, só diretor, presidente e admin. |
 | `/quadro/pessoas` | Admin, presidência e, na transição, admin do painel (`is_admin`). |
 | `/admin` | `is_admin` e presidente (tudo); quem tem cargo de Marketing, Acadêmico ou Administrativo (só a sua área); o cargo `admin` sozinho vê as três áreas e eixos. |
 

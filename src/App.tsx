@@ -32,6 +32,8 @@ import NotFound from "./pages/NotFound";
 // Sistema interno novo: carregado só quando acessado.
 const Quadro = lazy(() => import("./pages/quadro/Quadro"));
 const Pessoas = lazy(() => import("./pages/quadro/Pessoas"));
+const ReunioesInternas = lazy(() => import("./pages/reunioes/ReunioesInternas"));
+const ReuniaoDetalhe = lazy(() => import("./pages/reunioes/ReuniaoDetalhe"));
 
 const queryClient = new QueryClient();
 
@@ -115,6 +117,26 @@ const App = () => (
               <ProtectedRoute>
                 <Suspense fallback={null}>
                   <Pessoas />
+                </Suspense>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/reunioes-internas"
+            element={
+              <ProtectedRoute>
+                <Suspense fallback={null}>
+                  <ReunioesInternas />
+                </Suspense>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/reunioes-internas/:id"
+            element={
+              <ProtectedRoute>
+                <Suspense fallback={null}>
+                  <ReuniaoDetalhe />
                 </Suspense>
               </ProtectedRoute>
             }
