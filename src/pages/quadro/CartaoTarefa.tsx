@@ -1,11 +1,15 @@
 import { CalendarDays } from 'lucide-react'
 import { nomeArea, type Pessoa, type Tarefa } from '@/lib/permissoesTarefas'
-import { cn, formatDateBR } from '@/lib/utils'
-import { atrasada, iniciais } from './util'
+import { rotuloDoPrazo, situacaoDoPrazo } from '@/lib/prazos'
+import { cn } from '@/lib/utils'
+import { iniciais } from './util'
 
 interface Props {
   tarefa: Tarefa
   responsavel?: Pessoa
+  /** Quem criou e quem fez o último repasse (se houve). */
+  criador?: Pessoa
+  repassou?: Pessoa
   /** A tarefa depende de uma aprovação de quem está olhando. */
   esperaPorMim: boolean
   onAbrir: () => void
@@ -13,7 +17,8 @@ interface Props {
   onSoltar: () => void
 }
 
-export function CartaoTarefa({ tarefa, responsavel, esperaPorMim, onAbrir, onArrastar, onSoltar }: Props) {
+export function CartaoTarefa({ tarefa, responsavel, criador, repassou, esperaPorMim, onAbrir, onArrastar, onSoltar }: Props) {
+  const situacao = situacaoDoPrazo(tarefa)
   return (
     <button
       type="button"
@@ -58,12 +63,24 @@ export function CartaoTarefa({ tarefa, responsavel, esperaPorMim, onAbrir, onArr
           <span className="truncate">{responsavel?.nome ?? 'A definir'}</span>
         </span>
         {tarefa.prazo && (
-          <span className={cn('flex shrink-0 items-center gap-1', atrasada(tarefa) && 'font-semibold text-red-700')}>
+          <span
+            className={cn(
+              'flex shrink-0 items-center gap-1',
+              situacao === 'vencida' && 'font-semibold text-red-700',
+              situacao === 'hoje' && 'font-semibold text-red-700',
+              situacao === 'em_breve' && 'font-semibold text-gold-dark',
+            )}
+          >
             <CalendarDays className="h-3.5 w-3.5" />
-            {formatDateBR(tarefa.prazo).slice(0, 5)}
+            {rotuloDoPrazo(tarefa)}
           </span>
         )}
       </span>
+      {(repassou || criador) && (
+        <span className="mt-1.5 block truncate text-[11px] text-muted-foreground">
+          {repassou ? `Repassada por ${repassou.nome}` : `Criada por ${criador?.nome}`}
+        </span>
+      )}
     </button>
   )
 }

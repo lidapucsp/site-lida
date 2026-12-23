@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   acaoParaColuna,
   acoesPermitidas,
+  candidatosAoRepasse,
   candidatosAResponsavel,
   esperandoPor,
   filtroInicial,
@@ -405,5 +406,42 @@ describe('filtros', () => {
     const lista = [{ ...pedido, id: 'd' }, tarefa({ id: 'r', status: 'revisao' })]
     expect(esperandoPor(dirAcad, lista, pessoas).map((t) => t.id)).toEqual(['r'])
     expect(esperandoPor(dirAdm, lista, pessoas).map((t) => t.id)).toEqual(['d'])
+  })
+})
+
+describe('repasse (TAR-04)', () => {
+  const ids = (usuario: Pessoa, t: Tarefa) => candidatosAoRepasse(usuario, t, pessoas).map((x) => x.id)
+
+  it('a direção da área passa para si ou para colaborador, nunca para o mesmo responsável', () => {
+    expect(ids(dirAcad, tarefa())).toEqual(['dirAcad', 'colabAcad2'])
+  })
+
+  it('presidência e admin passam para qualquer pessoa da área, até para outro diretor', () => {
+    const t = tarefa({ responsavelId: 'colabAcad' })
+    expect(ids(presidente, t)).toEqual(expect.arrayContaining(['dirAcad', 'colabAcad2']))
+    expect(ids(admin, t)).toEqual(expect.arrayContaining(['dirAcad', 'colabAcad2']))
+    expect(ids(admin, t)).not.toContain('colabAdm')
+  })
+
+  it('colaborador, membro e direção de outra área não repassam', () => {
+    expect(ids(colabAcad, tarefa())).toEqual([])
+    expect(ids(membro, tarefa())).toEqual([])
+    expect(ids(dirAdm, tarefa())).toEqual([])
+  })
+
+  it('só repassa o que está a fazer, em andamento ou em revisão e não arquivado', () => {
+    for (const status of ['pendente', 'recusada', 'concluido'] as const) {
+      expect(ids(dirAcad, tarefa({ status }))).toEqual([])
+    }
+    expect(ids(dirAcad, tarefa({ status: 'em_andamento' })).length).toBeGreaterThan(0)
+    expect(ids(dirAcad, tarefa({ status: 'revisao' })).length).toBeGreaterThan(0)
+    expect(ids(dirAcad, tarefa({ arquivada: true }))).toEqual([])
+  })
+
+  it('tarefa da presidência (sem área) só vai para presidente', () => {
+    const t = tarefa({ area: null, responsavelId: 'outraPres' })
+    const todos = [...pessoas, p('outraPres', { presidente: true })]
+    expect(candidatosAoRepasse(presidente, t, todos).map((x) => x.id)).toEqual(['presidente'])
+    expect(candidatosAoRepasse(dirAcad, t, todos)).toEqual([])
   })
 })

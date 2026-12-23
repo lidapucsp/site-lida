@@ -11,7 +11,9 @@ import {
   mensagemDoBanco,
   montarPessoas,
   moverTarefa,
+  frasesDoHistorico,
   paraTarefa,
+  repassarTarefa,
   podeGerenciarAdmin,
   podeGerenciarCargos,
   tirarCargo,
@@ -54,10 +56,44 @@ describe('leitura', () => {
       id: 't', titulo: 'x', descricao: '', prazo: null, prioridade: 'media' as const, status: 'a_fazer' as const,
       area_id: null, responsavel_id: 'p', criador_id: null, criada_para: 'pessoa' as const, lote_id: 'l',
       motivo_recusa: null, comentario_revisao: null, concluida_em: null, arquivada_em: null, arquivada_por: null,
-      created_at: '', updated_at: '',
+      repassada_por: null, repassada_em: null, created_at: '', updated_at: '',
     }
     expect(paraTarefa(linha)).toMatchObject({ area: null, arquivada: false, criadorId: null })
     expect(paraTarefa({ ...linha, arquivada_em: '2026-12-16' }).arquivada).toBe(true)
+  })
+})
+
+describe('repasse e histórico (TAR-04)', () => {
+  it('repassar chama a função do banco e manda recado vazio como nulo', async () => {
+    await repassarTarefa('t', 'p', '  ')
+    expect(rpc).toHaveBeenCalledWith('repassar_tarefa', { p_tarefa: 't', p_responsavel: 'p', p_comentario: null })
+    await repassarTarefa('t', 'p', ' Boa sorte ')
+    expect(rpc).toHaveBeenLastCalledWith('repassar_tarefa', { p_tarefa: 't', p_responsavel: 'p', p_comentario: 'Boa sorte' })
+  })
+
+  it('a negação do banco chega em português', async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'Essa pessoa não é da área da tarefa' } })
+    await expect(repassarTarefa('t', 'p')).rejects.toThrow('Essa pessoa não é da área da tarefa')
+  })
+
+  const nome = (id: string | null) => (id ? `Pessoa ${id}` : 'ninguém')
+  const evento = (extra: object) =>
+    ({ id: 1, tarefa_id: 't', autor_id: 'a', acao: 'editar', status_anterior: null, status_novo: 'a_fazer',
+       responsavel_id: 'b', comentario: null, detalhes: null, created_at: '', ...extra }) as Parameters<typeof frasesDoHistorico>[0]
+
+  it('a linha do tempo diz de quem para quem', () => {
+    expect(frasesDoHistorico(evento({ acao: 'repassar', detalhes: { de: 'x', para: 'y' } }), nome)).toBe(
+      'repassou de Pessoa x para Pessoa y',
+    )
+  })
+
+  it('editar só fala de responsável quando ele mudou', () => {
+    expect(frasesDoHistorico(evento({ detalhes: { responsavel_id: 'b' } }), nome)).toBe('editou a tarefa')
+    expect(frasesDoHistorico(evento({ detalhes: { responsavel_id: 'z' } }), nome)).toContain('de Pessoa z para Pessoa b')
+  })
+
+  it('ação desconhecida aparece como está, sem quebrar', () => {
+    expect(frasesDoHistorico(evento({ acao: 'nova_coisa' }), nome)).toBe('nova_coisa')
   })
 })
 

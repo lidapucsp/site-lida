@@ -66,6 +66,9 @@ export interface Tarefa {
   comentarioRevisao?: string
   /** Sai do quadro sem ser apagada; pode ser restaurada. */
   arquivada?: boolean
+  /** Último repasse (TAR-04): quem passou a tarefa para o responsável atual, e quando. */
+  repassadaPorId?: string | null
+  repassadaEm?: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -195,6 +198,26 @@ export function podeEditar(usuario: Pessoa, t: Tarefa): boolean {
   if (dirige(usuario, t.area)) return true
   return t.criadorId === usuario.id && aguardandoAprovacao(t)
 }
+
+const STATUS_REPASSAVEIS: Status[] = ['a_fazer', 'em_andamento', 'revisao']
+
+/**
+ * Para quem esta pessoa pode repassar a tarefa (espelha `motivo_sem_repasse` do banco, TAR-04).
+ * Lista vazia = não pode repassar. Direção da área só passa para si ou para colaborador;
+ * presidência e admin, para qualquer pessoa da área. Tarefa sem área só vai para presidente.
+ */
+export function candidatosAoRepasse(usuario: Pessoa, t: Tarefa, pessoas: Pessoa[]): Pessoa[] {
+  if (t.arquivada || !podeVer(usuario, t) || !STATUS_REPASSAVEIS.includes(t.status)) return []
+  if (!ehGestorGeral(usuario) && !dirige(usuario, t.area)) return []
+  return candidatosAResponsavel(t, pessoas).filter(
+    (p) =>
+      p.id !== t.responsavelId &&
+      (t.area === null || ehGestorGeral(usuario) || p.id === usuario.id || !dirige(p, t.area)),
+  )
+}
+
+export const podeRepassar = (usuario: Pessoa, t: Tarefa, pessoas: Pessoa[]) =>
+  candidatosAoRepasse(usuario, t, pessoas).length > 0
 
 /** Vale para arquivar, restaurar e excluir. */
 export function podeRemover(usuario: Pessoa, t: Tarefa): boolean {

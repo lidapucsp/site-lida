@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { Archive, ArchiveRestore, Pencil, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Pencil, Repeat, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
@@ -8,9 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import {
   acoesPermitidas,
+  candidatosAoRepasse,
   candidatosAResponsavel,
-  dirige,
-  ehGestorGeral,
   motivoEdicao,
   motivoRemocao,
   motivosDoCartao,
@@ -23,11 +22,20 @@ import {
   type Pessoa,
   type Tarefa,
 } from '@/lib/permissoesTarefas'
-import { arquivarTarefa, editarTarefa, excluirTarefa, moverTarefa, restaurarTarefa, type DadosDaTarefa } from '@/lib/quadro'
+import {
+  arquivarTarefa,
+  editarTarefa,
+  excluirTarefa,
+  moverTarefa,
+  repassarTarefa,
+  restaurarTarefa,
+  type DadosDaTarefa,
+} from '@/lib/quadro'
+import { rotuloDoPrazo, situacaoDoPrazo } from '@/lib/prazos'
 import type { Executar } from '@/hooks/useQuadro'
 import { cn, formatDateBR } from '@/lib/utils'
 import { CamposTarefa } from './CamposTarefa'
-import { atrasada } from './util'
+import { HistoricoTarefa } from './HistoricoTarefa'
 
 interface Props {
   tarefa: Tarefa
@@ -42,10 +50,11 @@ interface Props {
 const NOME_PRIORIDADE = { baixa: 'Baixa', media: 'Média', alta: 'Alta' }
 
 export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFechar }: Props) {
-  const [tela, setTela] = useState<'ver' | 'editar' | 'recusar' | 'devolver' | 'excluir'>('ver')
+  const [tela, setTela] = useState<'ver' | 'editar' | 'recusar' | 'devolver' | 'repassar' | 'excluir'>('ver')
   const [rascunho, setRascunho] = useState<DadosDaTarefa & { responsavelId: string | null }>(tarefa)
   const [responsavelEscolhido, setResponsavelEscolhido] = useState(tarefa.responsavelId ?? '')
   const [texto, setTexto] = useState('')
+  const [novoResponsavel, setNovoResponsavel] = useState('')
 
   /** Cada edição começa do que está salvo; assim "Cancelar" descarta tudo. */
   const editar = () => {
@@ -58,7 +67,8 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
   const revisores = revisoresDe(tarefa, pessoas)
   const candidatos = candidatosAResponsavel(tarefa, pessoas)
   const passaPorRevisao = vaiParaRevisao(tarefa)
-  const trocaResponsavel = ehGestorGeral(usuario) || dirige(usuario, tarefa.area)
+  const paraRepasse = candidatosAoRepasse(usuario, tarefa, pessoas)
+  const situacaoPrazo = situacaoDoPrazo(tarefa)
   const etapa =
     tarefa.status === 'recusada' ? 'Pedido recusado' : COLUNAS.find((c) => c.id === tarefa.status)?.titulo
   const status = tarefa.arquivada ? `Arquivada · ${etapa}` : etapa
@@ -151,36 +161,7 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
         {tela === 'editar' ? (
           <form onSubmit={salvar} className="space-y-4">
             <CamposTarefa valor={rascunho} onMudar={(v) => setRascunho({ ...rascunho, ...v })} />
-            {trocaResponsavel && (
-              <div className="space-y-1.5">
-                <Label htmlFor="responsavel">Responsável</Label>
-                <Select
-                  value={rascunho.responsavelId ?? ''}
-                  onValueChange={(v) => setRascunho({ ...rascunho, responsavelId: v })}
-                >
-                  <SelectTrigger id="responsavel">
-                    <SelectValue placeholder="A definir" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {candidatos.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.nome}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {tarefa.status === 'revisao' && rascunho.responsavelId !== tarefa.responsavelId && (
-                  <p className="text-xs text-muted-foreground">
-                    Ao salvar, a tarefa volta para "A fazer": a entrega em revisão era de outra pessoa.
-                  </p>
-                )}
-              </div>
-            )}
-            {!trocaResponsavel && (
-              <p className="text-xs text-muted-foreground">
-                Quem escolhe o responsável é a direção de {nomeArea(tarefa.area)}.
-              </p>
-            )}
+            <p className="text-xs text-muted-foreground">Para trocar o responsável, use "Repassar" no cartão.</p>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setTela('ver')}>
                 Cancelar
@@ -209,10 +190,17 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
               {campo('Responsável', nome(tarefa.responsavelId))}
               {campo('Área', nomeArea(tarefa.area))}
               {campo('Criada por', nome(tarefa.criadorId))}
+              {tarefa.repassadaPorId &&
+                campo(
+                  'Repassada por',
+                  `${nome(tarefa.repassadaPorId)}${tarefa.repassadaEm ? ` · ${formatDateBR(tarefa.repassadaEm)}` : ''}`,
+                )}
               {campo(
                 'Prazo',
-                tarefa.prazo ? `${formatDateBR(tarefa.prazo)}${atrasada(tarefa) ? ' (atrasada)' : ''}` : 'Sem prazo',
-                atrasada(tarefa),
+                tarefa.prazo
+                  ? `${formatDateBR(tarefa.prazo)}${situacaoPrazo === 'ok' ? '' : ` · ${rotuloDoPrazo(tarefa)}`}`
+                  : 'Sem prazo',
+                situacaoPrazo === 'vencida' || situacaoPrazo === 'hoje',
               )}
               {campo('Prioridade', NOME_PRIORIDADE[tarefa.prioridade])}
               {campo(
@@ -255,6 +243,47 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
                   </Button>
                   <Button disabled={ocupado} onClick={() => mover(tela === 'recusar' ? 'recusar_pedido' : 'devolver')}>
                     {tela === 'recusar' ? 'Recusar pedido' : 'Devolver'}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {tela === 'repassar' && (
+              <div className="space-y-3 rounded-xl border border-navy/10 p-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="repassar-para">Repassar para</Label>
+                  <Select value={novoResponsavel} onValueChange={setNovoResponsavel}>
+                    <SelectTrigger id="repassar-para">
+                      <SelectValue placeholder="Escolha a pessoa" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {paraRepasse.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.nome}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="repassar-texto">Recado (opcional)</Label>
+                  <Textarea id="repassar-texto" maxLength={2000} value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} />
+                </div>
+                {tarefa.status === 'revisao' && (
+                  <p className="text-xs text-muted-foreground">
+                    A entrega em revisão era de outra pessoa: a tarefa volta para "A fazer".
+                  </p>
+                )}
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" onClick={() => setTela('ver')}>
+                    Cancelar
+                  </Button>
+                  <Button
+                    variant="hero"
+                    disabled={ocupado || !novoResponsavel}
+                    onClick={() => fecharSeDeuCerto(() => repassarTarefa(tarefa.id, novoResponsavel, texto), 'Tarefa repassada.')}
+                  >
+                    Repassar
                   </Button>
                 </div>
               </div>
@@ -307,11 +336,24 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
                     ))}
                   </ul>
                 )}
-                {(!semEdicao || !semRemocao) && (
+                {(!semEdicao || !semRemocao || paraRepasse.length > 0) && (
                   <div className="flex flex-wrap items-center gap-1 border-t border-navy/10 pt-3">
                     {!semEdicao && (
                       <Button size="sm" variant="ghost" onClick={editar}>
                         <Pencil /> Editar
+                      </Button>
+                    )}
+                    {paraRepasse.length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setNovoResponsavel('')
+                          setTexto('')
+                          setTela('repassar')
+                        }}
+                      >
+                        <Repeat /> Repassar
                       </Button>
                     )}
                     {!semRemocao && (
@@ -327,6 +369,7 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
                     )}
                   </div>
                 )}
+                <HistoricoTarefa tarefaId={tarefa.id} pessoas={pessoas} />
               </>
             )}
           </div>
