@@ -7,8 +7,8 @@ create table public.publicacoes (id serial primary key, titulo text, ativo boole
 create table public.calendario (id uuid primary key default gen_random_uuid(), titulo text, ativo boolean not null default true,
   data date, categoria text, tipo text);
 create table public.membros (id serial primary key, titulo text, ativo boolean not null default true);
-create table public.aulas (id serial primary key, titulo text, ativo boolean not null default true);
-create table public.materiais (id serial primary key, titulo text, ativo boolean not null default true);
+create table public.aulas (id uuid primary key default gen_random_uuid(), data_aula date default current_date, titulo text, ativo boolean not null default true);
+create table public.materiais (id uuid primary key default gen_random_uuid(), data_material date default current_date, titulo text, ativo boolean not null default true);
 create table public.comunicados (id serial primary key, titulo text);
 create table public.contatos (id serial primary key, titulo text);
 create table public.processos_seletivos (id uuid primary key default gen_random_uuid(), titulo text, periodo text,
