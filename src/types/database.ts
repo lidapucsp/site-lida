@@ -1294,6 +1294,39 @@ export interface Database {
         Update: Record<string, never>
         Relationships: []
       }
+      // PRES-01 (migration 20261222000001): presença das aulas e oficinas. Só chaves e carimbo, sem dados pessoais.
+      // Marcar e desmarcar: Administrativo, Acadêmico, presidente e admin. Ver: qualquer cargo.
+      presencas: {
+        Row: {
+          aprovado_id: string
+          calendario_id: string
+          marcado_por: string | null
+          marcado_em: string
+        }
+        // quem e quando são carimbados pelo banco; o cliente manda só as duas chaves
+        Insert: {
+          aprovado_id: string
+          calendario_id: string
+        }
+        Update: Record<string, never>
+        Relationships: []
+      }
+      presenca_termos: {
+        Row: {
+          aprovado_id: string
+          assinado: boolean
+          marcado_por: string | null
+          marcado_em: string
+        }
+        Insert: {
+          aprovado_id: string
+          assinado?: boolean
+        }
+        Update: {
+          assinado?: boolean
+        }
+        Relationships: []
+      }
       // PERM-05: diretor e colaborador de marketing, academico e administrativo editam o conteúdo da sua
       // área (eventos, calendario, membros etc.) pelas regras "Área edita ...". Sem colunas novas.
       pessoas_cargos: {
@@ -1412,6 +1445,15 @@ export interface Database {
       [_ in never]: never
     }
     Functions: {
+      // PRES-01: leitura da turma (só nomes), para quem pode ver a presença
+      presenca_turmas: {
+        Args: Record<string, never>
+        Returns: { id: string; titulo: string; periodo: string; total: number }[]
+      }
+      presenca_alunos: {
+        Args: { p_processo: string }
+        Returns: { aprovado_id: string; nome: string; ordem: number | null; termo_assinado: boolean }[]
+      }
       criar_tarefas: {
         Args: {
           p_titulo: string

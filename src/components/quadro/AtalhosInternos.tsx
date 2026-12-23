@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom'
-import { ClipboardList, KanbanSquare, UserCog } from 'lucide-react'
+import { ClipboardCheck, ClipboardList, KanbanSquare, UserCog } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useCargos } from '@/hooks/useCargos'
 import { podeGerenciarCargos } from '@/lib/quadro'
+import { podeVerPresenca } from '@/lib/presenca'
 import { podeVerReunioes } from '@/lib/reunioes'
 
 interface Props {
@@ -31,6 +32,14 @@ export function AtalhosInternos({ userId, adminDoPainel }: Props) {
           <Link to="/reunioes-internas">
             <ClipboardList className="w-4 h-4 mr-2" />
             Reuniões
+          </Link>
+        </Button>
+      )}
+      {podeVerPresenca(adminDoPainel, cargos) && (
+        <Button asChild variant="ghost" size="sm" className="text-cream hover:bg-gold/20 hover:text-gold">
+          <Link to="/presenca">
+            <ClipboardCheck className="w-4 h-4 mr-2" />
+            Presença
           </Link>
         </Button>
       )}

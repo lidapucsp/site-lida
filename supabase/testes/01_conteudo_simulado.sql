@@ -4,13 +4,15 @@
 create table public.eixos (id serial primary key, titulo text, ativo boolean not null default true);
 create table public.eventos (id serial primary key, titulo text, ativo boolean not null default true);
 create table public.publicacoes (id serial primary key, titulo text, ativo boolean not null default true);
-create table public.calendario (id serial primary key, titulo text, ativo boolean not null default true);
+create table public.calendario (id uuid primary key default gen_random_uuid(), titulo text, ativo boolean not null default true,
+  data date, categoria text, tipo text);
 create table public.membros (id serial primary key, titulo text, ativo boolean not null default true);
 create table public.aulas (id serial primary key, titulo text, ativo boolean not null default true);
 create table public.materiais (id serial primary key, titulo text, ativo boolean not null default true);
 create table public.comunicados (id serial primary key, titulo text);
 create table public.contatos (id serial primary key, titulo text);
-create table public.processos_seletivos (id serial primary key, titulo text, exibir_site boolean not null default false);
+create table public.processos_seletivos (id uuid primary key default gen_random_uuid(), titulo text, periodo text,
+  created_at timestamptz default now(), exibir_site boolean not null default false);
 
 do $$
 declare t text;
@@ -45,8 +47,9 @@ begin
     using (public.is_admin(auth.uid())) with check (public.is_admin(auth.uid()));
   foreach t in array array['infos', 'requisitos', 'compromissos', 'cronograma', 'faqs',
                            'resultados_anteriores', 'aprovados'] loop
-    execute format('create table public.processo_seletivo_%s (id serial primary key,
-      processo_id integer not null references public.processos_seletivos (id) on delete cascade, texto text)', t);
+    execute format('create table public.processo_seletivo_%s (id uuid primary key default gen_random_uuid(),
+      processo_id uuid not null references public.processos_seletivos (id) on delete cascade, texto text,
+      nome text, ordem integer)', t);
     execute format('alter table public.processo_seletivo_%s enable row level security', t);
     execute format('create policy "Publico" on public.processo_seletivo_%s for select
       using (exists (select 1 from public.processos_seletivos p

@@ -1,0 +1,83 @@
+/**
+ * Presença das aulas e oficinas (PRES-01).
+ * As regras repetem as do banco (lida_interno.pode_ver_presenca / pode_marcar_presenca): mudou lá, mude aqui.
+ * Isto só decide o que a tela mostra; quem decide é o banco (RLS).
+ */
+import type { Cargo } from '@/lib/quadro'
+
+/** Vê a presença: qualquer cargo, ou admin do painel (`profiles.is_admin`). */
+export const podeVerPresenca = (adminDoPainel: boolean, cargos: Pick<Cargo, 'cargo' | 'area_id'>[]) =>
+  adminDoPainel || cargos.length > 0
+
+/** Marca: presidente, admin, e diretor ou colaborador de Administrativo e Acadêmico. */
+export const podeMarcarPresenca = (adminDoPainel: boolean, cargos: Pick<Cargo, 'cargo' | 'area_id'>[]) =>
+  adminDoPainel ||
+  cargos.some(
+    (c) =>
+      c.cargo === 'admin' ||
+      c.cargo === 'presidente' ||
+      (c.area_id !== null && (c.area_id === 'administrativo' || c.area_id === 'academico')),
+  )
+
+export interface Aluno {
+  aprovado_id: string
+  nome: string
+  termo_assinado: boolean
+}
+export interface Encontro {
+  id: string
+  titulo: string
+  data: string
+}
+
+/** Início padrão dos encontros de uma turma "2026.2": 1º/jan (semestre 1) ou 1º/jul (semestre 2). */
+export function inicioPadrao(periodo: string | undefined): string {
+  const m = periodo?.match(/(\d{4})\D+([12])/)
+  if (!m) return `${new Date().getFullYear()}-01-01`
+  return `${m[1]}-${m[2] === '2' ? '07' : '01'}-01`
+}
+
+/** Fim da época da turma "2026.2" = 31/dez; "2026.1" = 30/jun. Mesma regra do gatilho presenca_valida. Sem período legível: sem fim. */
+export function fimPadrao(periodo: string | undefined): string | null {
+  const m = periodo?.match(/(\d{4})\D+([12])/)
+  if (!m) return null
+  return m[2] === '2' ? `${m[1]}-12-31` : `${m[1]}-06-30`
+}
+
+/** Mensagem para quando o banco recusa marcar (código 22023 = regra de época, turma ou encontro). */
+export function mensagemDeErro(codigo: string | undefined, texto: string | undefined): string {
+  if (codigo === '42501') return 'Você não tem permissão para marcar presença.'
+  if (codigo === '22023') {
+    if (texto?.includes('época')) return 'Esse encontro é de outro semestre: não vale para esta turma.'
+    if (texto?.includes('Turma')) return 'Esta turma ainda não foi publicada. Publique o processo seletivo para marcar.'
+    if (texto?.includes('inativo')) return 'Esse encontro está inativo no calendário.'
+    return 'Só aulas e oficinas ativas, da época da turma, têm presença.'
+  }
+  return 'Não foi possível salvar. Tente de novo.'
+}
+
+export const chave = (aprovado: string, encontro: string) => `${aprovado}|${encontro}`
+
+export const percentual = (parte: number, total: number) => (total === 0 ? 0 : Math.round((parte / total) * 100))
+
+/** Remove acentos e caixa, para a busca por nome. */
+export const normalizar = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+const dataBR = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')
+
+/** CSV (separador ";", com BOM, para o Excel em português abrir certo). */
+export function montarCsv(alunos: Aluno[], encontros: Encontro[], marcadas: Set<string>): string {
+  // Texto que o Excel leria como fórmula (= + - @ ou tab/CR no começo) ganha um apóstrofo na frente.
+  const celula = (v: string | number) => {
+    const t = String(v)
+    const seguro = /^[=+\-@\uFF20\t\r]/.test(t) ? `'${t}` : t
+    return `"${seguro.replace(/"/g, '""')}"`
+  }
+  const cab = ['Nome', ...encontros.map((e) => `${e.titulo} (${dataBR(e.data)})`), 'Presenças', '%', 'Termo assinado']
+  const linhas = alunos.map((a) => {
+    const marcas = encontros.map((e) => marcadas.has(chave(a.aprovado_id, e.id)))
+    const total = marcas.filter(Boolean).length
+    return [a.nome, ...marcas.map((m) => (m ? 'Presente' : 'Falta')), total, `${percentual(total, encontros.length)}%`, a.termo_assinado ? 'Sim' : 'Não']
+  })
+  return '\ufeff' + [cab, ...linhas].map((l) => l.map(celula).join(';')).join('\r\n')
+}

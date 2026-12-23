@@ -26,6 +26,7 @@ M2=20261210000002_perm02_areas_cargos.sql
 M3=20261210000003_tar02_quadro_tarefas.sql
 M4=20261217000000_perm05_edicao_por_area.sql
 M5=20261222000000_reu01_reunioes_internas.sql
+M6=20261222000001_pres01_presenca.sql
 
 echo "== Supabase simulado"
 sql -f "$RAIZ/testes/00_supabase_simulado.sql"
@@ -39,6 +40,7 @@ for _ in 1 2; do
   sql -f "$RAIZ/migrations/$M3" >/dev/null
   sql -f "$RAIZ/migrations/$M4" >/dev/null
   sql -f "$RAIZ/migrations/$M5" >/dev/null
+  sql -f "$RAIZ/migrations/$M6" >/dev/null
 done
 
 echo "== Consulta de confirmação (tudo deve ser t)"
@@ -55,6 +57,11 @@ echo "== REU-01: consulta de confirmação (tudo deve ser t)"
 CONFIRMA6="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/reu-01-confirmar.sql")"
 echo "$CONFIRMA6"
 if echo "$CONFIRMA6" | grep -qv '| t$'; then echo "Confirmação REU-01 falhou"; exit 1; fi
+
+echo "== PRES-01: consulta de confirmação (tudo deve ser t)"
+CONFIRMA7="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/pres-01-confirmar.sql")"
+echo "$CONFIRMA7"
+if echo "$CONFIRMA7" | grep -qv '| t$'; then echo "Confirmação PRES-01 falhou"; exit 1; fi
 
 echo "== Sobra da versão antiga: a confirmação acusa e reaplicar resolve"
 sql -c 'create policy "Admin gerencia cargos" on public.pessoas_cargos for all to authenticated using (true)'
@@ -110,7 +117,20 @@ if [ "$RESTO6" != "0" ]; then echo "A reversão REU-01 deixou sobras ou tirou de
 sql -f "$RAIZ/migrations/$M5" >/dev/null
 echo "ok"
 
+echo "== PRES-01: reversão remove só o que criou"
+sql -f "$RAIZ/reversao/$M6" >/dev/null
+RESTO7="$(sql -t -A <<'SQL'
+select (select count(*) from pg_class where relname in ('presencas', 'presenca_termos'))
+  + (select count(*) from pg_proc where proname in ('presenca_turmas', 'presenca_alunos', 'presenca_carimbo', 'presenca_valida', 'pode_ver_presenca', 'pode_marcar_presenca', 've_turma_oculta'))
+  + (select 1 - count(*) from pg_policies where tablename = 'calendario' and policyname = 'Admins gerenciam')
+SQL
+)"
+if [ "$RESTO7" != "0" ]; then echo "A reversão PRES-01 deixou sobras ou tirou demais: $RESTO7"; exit 1; fi
+sql -f "$RAIZ/migrations/$M6" >/dev/null
+echo "ok"
+
 echo "== Reversão e reaplicação"
+sql -f "$RAIZ/reversao/$M6" >/dev/null
 sql -f "$RAIZ/reversao/$M5" >/dev/null
 sql -f "$RAIZ/reversao/$M4" >/dev/null
 sql -f "$RAIZ/reversao/$M3" >/dev/null
@@ -126,6 +146,7 @@ sql -f "$RAIZ/migrations/$M2" >/dev/null
 sql -f "$RAIZ/migrations/$M3" >/dev/null
 sql -f "$RAIZ/migrations/$M4" >/dev/null
 sql -f "$RAIZ/migrations/$M5" >/dev/null
+sql -f "$RAIZ/migrations/$M6" >/dev/null
 echo "ok"
 
 echo "== Regras por cargo (quadro)"
@@ -141,5 +162,11 @@ sql -c 'drop schema teste cascade' >/dev/null
 
 echo "== Regras por cargo (reuniões internas)"
 sql -o /dev/null -f "$RAIZ/testes/30_reunioes_internas.sql"
+echo "(sem falhas)"
+echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
+sql -c 'drop schema teste cascade' >/dev/null
+
+echo "== Regras por cargo (presença)"
+sql -o /dev/null -f "$RAIZ/testes/30_presenca.sql"
 echo "(sem falhas)"
 echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"

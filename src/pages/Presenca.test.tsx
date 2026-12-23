@@ -1,0 +1,124 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Cliente simulado: respostas em memória; espiona o que o site grava.
+const { banco, rpc, gravacoes } = vi.hoisted(() => ({
+  banco: {} as Record<string, object[]>,
+  rpc: vi.fn(),
+  gravacoes: [] as { tabela: string; op: string; dados?: object }[],
+}))
+vi.mock('@/lib/supabase', () => {
+  const consulta = (tabela: string) => {
+    const resposta: Record<string, unknown> & Promise<{ data: object[]; error: null }> = Promise.resolve({
+      data: banco[tabela] ?? [],
+      error: null,
+    }) as never
+    for (const m of ['eq', 'gte', 'lte', 'order', 'select']) resposta[m] = () => resposta
+    return resposta
+  }
+  return {
+    supabase: {
+      rpc,
+      from: (tabela: string) => ({
+        select: () => consulta(tabela),
+        insert: (dados: object) => {
+          gravacoes.push({ tabela, op: 'insert', dados })
+          return Promise.resolve({ error: null })
+        },
+        update: (dados: object) => {
+          gravacoes.push({ tabela, op: 'update', dados })
+          return consulta('nada')
+        },
+        delete: () => {
+          gravacoes.push({ tabela, op: 'delete' })
+          return consulta('nada')
+        },
+        upsert: () => {
+          gravacoes.push({ tabela, op: 'upsert' })
+          return Promise.resolve({ error: null })
+        },
+      }),
+    },
+  }
+})
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'eu' }, profile: { is_admin: false } }) }))
+
+import Presenca from './Presenca'
+
+const abrir = () =>
+  render(
+    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <Presenca />
+    </MemoryRouter>,
+  )
+
+beforeEach(() => {
+  gravacoes.length = 0
+  banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'colaborador', area_id: 'academico' }]
+  banco.calendario = [
+    { id: 'e1', titulo: 'Aula 1', data: '2026-08-01', tipo: 'Reunião', categoria: 'aula', ativo: true },
+    { id: 'e2', titulo: 'Show', data: '2026-08-02', tipo: 'Evento', categoria: 'evento', ativo: true },
+  ]
+  banco.presencas = [{ aprovado_id: 'a1', calendario_id: 'e1' }]
+  rpc.mockReset().mockImplementation((nome: string) =>
+    Promise.resolve({
+      error: null,
+      data:
+        nome === 'presenca_turmas'
+          ? [{ id: 't1', titulo: 'Turma 2026.2', periodo: '2026.2', total: 2 }]
+          : [
+              { aprovado_id: 'a1', nome: 'Ana Teste', ordem: 1, termo_assinado: false },
+              { aprovado_id: 'a2', nome: 'Bia Teste', ordem: 2, termo_assinado: false },
+            ],
+    }),
+  )
+})
+afterEach(cleanup)
+
+describe('tela de presença', () => {
+  it('abre, mostra a tabela e só as aulas e oficinas', async () => {
+    abrir()
+    expect(await screen.findByText('Ana Teste')).toBeInTheDocument()
+    expect(screen.getByText('Bia Teste')).toBeInTheDocument()
+    expect(screen.getByTitle('Aula 1')).toBeInTheDocument()
+    expect(screen.queryByTitle('Show')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Ana Teste, Aula 1 01/08')).toBeChecked()
+    expect(screen.getByLabelText('Bia Teste, Aula 1 01/08')).not.toBeChecked()
+  })
+
+  it('marca e desmarca na hora', async () => {
+    abrir()
+    fireEvent.click(await screen.findByLabelText('Bia Teste, Aula 1 01/08'))
+    await waitFor(() => expect(gravacoes).toContainEqual({ tabela: 'presencas', op: 'insert', dados: { aprovado_id: 'a2', calendario_id: 'e1' } }))
+    fireEvent.click(screen.getByLabelText('Ana Teste, Aula 1 01/08'))
+    await waitFor(() => expect(gravacoes).toContainEqual({ tabela: 'presencas', op: 'delete' }))
+  })
+
+  it('termo: usa update e depois insert, nunca upsert', async () => {
+    abrir()
+    fireEvent.click(await screen.findByLabelText('Termo assinado: Ana Teste'))
+    await waitFor(() => expect(gravacoes.map((g) => g.op)).toEqual(['update', 'insert']))
+    expect(gravacoes.some((g) => g.op === 'upsert')).toBe(false)
+  })
+
+  it('busca por nome sem acento nem caixa', async () => {
+    abrir()
+    fireEvent.change(await screen.findByLabelText('Buscar por nome'), { target: { value: 'BIA' } })
+    expect(screen.queryByText('Ana Teste')).not.toBeInTheDocument()
+    expect(screen.getByText('Bia Teste')).toBeInTheDocument()
+  })
+
+  it('cargo que só vê: caixas desligadas', async () => {
+    banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'colaborador', area_id: 'marketing' }]
+    abrir()
+    expect(await screen.findByLabelText('Bia Teste, Aula 1 01/08')).toBeDisabled()
+  })
+
+  it('sem cargo não vê nada', async () => {
+    banco.pessoas_cargos = []
+    abrir()
+    expect(await screen.findByText('Acesso restrito')).toBeInTheDocument()
+    expect(screen.queryByText('Ana Teste')).not.toBeInTheDocument()
+  })
+})

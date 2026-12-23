@@ -205,6 +205,7 @@ Ideias fora do escopo: resumo automático da transcrição por IA e integração
 | Rota | Quem usa |
 |---|---|
 | `/quadro` | Quem tem cargo. Link "Tarefas" na Área de Membros e no Painel Admin. |
+| `/presenca` | Quem tem cargo (e `is_admin`) vê; marcam Administrativo, Acadêmico, presidente e admin. Link "Presença" na Área de Membros e no Painel Admin. |
 | `/reunioes-internas` | Quem tem cargo e admin do painel; criar e editar, só diretor, presidente e admin. |
 | `/quadro/pessoas` | Admin, presidência e, na transição, admin do painel (`is_admin`). |
 | `/admin` | `is_admin` e presidente (tudo); quem tem cargo de Marketing, Acadêmico ou Administrativo (só a sua área); o cargo `admin` sozinho vê as três áreas e eixos. |
@@ -212,3 +213,31 @@ Ideias fora do escopo: resumo automático da transcrição por IA e integração
 As regras que a tela usa para mostrar botões e explicar recusas estão em
 `src/lib/permissoesTarefas.ts`. Elas repetem as do banco: **mudou uma função ou regra aqui,
 mude lá também**. Quem decide continua sendo o banco. O acesso aos dados fica em `src/lib/quadro.ts`.
+
+## Presença das aulas e oficinas (PRES-01)
+
+Substitui a planilha. Tela `/presenca`: escolhe a turma e vê uma tabela com um aprovado por linha e uma aula ou oficina (do `calendario`, `categoria` aula/oficina, ou o tipo Reunião/Estudo) por coluna. A caixa salva na hora; há total por pessoa e por encontro, busca por nome, "termo assinado" e exportar CSV.
+
+| Tabela | O que guarda |
+|---|---|
+| `presencas` | Uma linha = a pessoa esteve naquele encontro: `aprovado_id`, `calendario_id`, `marcado_por`, `marcado_em`. Desmarcar apaga a linha. |
+| `presenca_termos` | Termo assinado (sim/não) por `aprovado_id`, com `marcado_por` e `marcado_em`. |
+
+**Só chaves**: nenhum nome, e-mail ou telefone é copiado. O nome vem de `processo_seletivo_aprovados` pela função `presenca_alunos(p_processo)`; as turmas, por `presenca_turmas()` (só quem pode ver executa; as regras das tabelas dos aprovados não mudaram).
+
+| | Vê | Marca, desmarca e marca o termo |
+|---|---|---|
+| Admin, presidente, `is_admin` | sim | sim |
+| Diretor e colaborador de Administrativo e de Acadêmico | sim | sim |
+| Diretor e colaborador de Marketing, Tecnologia e Parcerias | sim | **não** |
+| Sem cargo, visitante | não | não |
+
+Quem marcou e quando são carimbados por um gatilho (o cliente não escolhe); o cliente só envia as duas chaves. Ninguém altera o carimbo, e o termo não se apaga. Apagar um encontro do calendário ou um aprovado leva junto as presenças dele.
+
+**Só vale o que faz sentido** (gatilho `presenca_valida`): presença só em aula ou oficina **ativa** (categoria; sem categoria, Reunião e Estudo contam como aula), da **mesma época da turma** (`periodo` "2026.2" = julho a dezembro de 2026) e de turma **publicada** (`exibir_site`). Turma não publicada só aparece e só recebe marcação de admin, presidente e `is_admin`. Para isso a turma precisa estar publicada no painel antes de marcar.
+
+**Termo:** o site grava com `update` e, se não existir linha, `insert`. O `upsert` do PostgREST não funciona de propósito: ele tenta atualizar também a chave (`aprovado_id`), e o banco só libera a coluna `assinado`.
+
+**Para o AUTO-02 (certificados):** presença de uma pessoa = `select count(*) from presencas where aprovado_id = ...`; encontros da turma = `calendario` ativo de aula/oficina no período. O percentual da tela usa os encontros ativos desde a data escolhida (padrão: 1º/jan ou 1º/jul do ano da turma, pelo `periodo` "2026.2").
+
+Aplicar (depois de PERM-02 e SITE-07): `migrations/20261222000001_pres01_presenca.sql`, depois `auditoria/pres-01-confirmar.sql` (9 linhas `ok = true`). Desfazer: `reversao/20261222000001_pres01_presenca.sql` (apaga as presenças marcadas). Regras da tela em `src/lib/presenca.ts`: mudou lá no banco, mude aqui. Testes: `testes/30_presenca.sql`.
