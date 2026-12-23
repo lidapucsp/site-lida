@@ -32,6 +32,7 @@ M8=20261224000001_tar04_redistribuicao_prazos.sql
 M9=20261224000002_mail02_envio.sql
 M10=20261226000000_auto02_certificados.sql
 M11=20261225000000_hist03_turmas.sql
+M12=20261227000000_mail03_modelos.sql
 
 echo "== Supabase simulado"
 sql -f "$RAIZ/testes/00_supabase_simulado.sql"
@@ -51,6 +52,7 @@ for _ in 1 2; do
   sql -f "$RAIZ/migrations/$M9" >/dev/null
   sql -f "$RAIZ/migrations/$M10" >/dev/null
   sql -f "$RAIZ/migrations/$M11" >/dev/null
+  sql -f "$RAIZ/migrations/$M12" >/dev/null
 done
 
 echo "== Consulta de confirmação (tudo deve ser t)"
@@ -234,6 +236,7 @@ sql -c 'create policy "Membros podem ver materiais ativos" on public.materiais f
 echo "ok"
 
 echo "== Reversão e reaplicação"
+sql -f "$RAIZ/reversao/$M12" >/dev/null  # o MAIL-03 depende da regra do MAIL-02
 sql -f "$RAIZ/reversao/$M10" >/dev/null
 sql -f "$RAIZ/reversao/$M9" >/dev/null
 if [ "$(sql -t -A -c "select count(*) from pg_class where relname = 'envios_email'")" != "0" ]; then echo "A reversão MAIL-02 deixou sobras"; exit 1; fi
@@ -261,6 +264,7 @@ sql -f "$RAIZ/migrations/$M8" >/dev/null
 sql -f "$RAIZ/migrations/$M9" >/dev/null
 sql -f "$RAIZ/migrations/$M10" >/dev/null
 sql -f "$RAIZ/migrations/$M11" >/dev/null
+sql -f "$RAIZ/migrations/$M12" >/dev/null
 echo "ok"
 
 echo "== Regras por cargo (quadro)"
@@ -309,3 +313,28 @@ sql -o /dev/null -f "$RAIZ/testes/50_hist03_turmas.sql"
 echo "(sem falhas)"
 echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
 sql -c 'drop schema teste cascade' >/dev/null
+
+echo "== MAIL-03: consulta de confirmação (tudo deve ser t)"
+CONFIRMA12="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/mail-03-confirmar.sql")"
+echo "$CONFIRMA12"
+if echo "$CONFIRMA12" | grep -qv '| t$'; then echo "Confirmação MAIL-03 falhou"; exit 1; fi
+
+echo "== Regras por cargo (predefinições de e-mail e bucket das fotos, MAIL-03)"
+sql -o /dev/null -f "$RAIZ/testes/60_mail03_modelos.sql"
+echo "(sem falhas)"
+echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
+sql -c 'drop schema teste cascade' >/dev/null
+
+echo "== MAIL-03: reversão remove só o que criou, sem mexer no log do MAIL-02"
+sql -f "$RAIZ/reversao/$M12" >/dev/null
+RESTO12="$(sql -t -A <<'SQL'
+select (select count(*) from pg_class where relname = 'modelos_email_predefinicoes')
+  + (select count(*) from pg_proc where proname = 'modelos_email_guarda')
+  + (select count(*) from pg_policies where policyname like 'Imagens de e-mail:%')
+  + (select count(*) from storage.buckets where id = 'email-imagens')
+  + (select 1 - count(*) from pg_class where relname = 'envios_email')
+SQL
+)"
+if [ "$RESTO12" != "0" ]; then echo "A reversão MAIL-03 deixou sobras ou tirou demais: $RESTO12"; exit 1; fi
+sql -f "$RAIZ/migrations/$M12" >/dev/null
+echo "ok"
