@@ -26,3 +26,17 @@ dist-ssr
 
 # Supabase CLI (cache local)
 supabase/.temp
+
+# Backups do banco (dados pessoais - LGPD). Nunca versionar.
+# (nao use "*.sql" solto: as migrations em supabase/migrations/ precisam ir para o git)
+*.dump
+lida-????-??-??*.sql
+lida-????-??-??*.zip
+lida-????-??-??*.7z
+lida-????-??-??*-contagens.txt
+/docs/backup/**/*.sql
+/scripts/backup/**/*.sql
+Backups-LIDA/
+backups/
+/dump*.sql
+/backup*.sql
