@@ -27,14 +27,18 @@ select * from (
       or has_table_privilege('anon', 'public.reunioes_internas', 'update')
       or has_table_privilege('anon', 'public.reunioes_internas', 'delete'))
   union all
-  select 6, 'as 4 funções existem, protegidas, com search_path fixo; visitante não executa, logado executa',
+  select 6, 'as 4 funções existem, protegidas, com search_path fixo; visitante não executa; logado executa só as 3 reunioes_* (a de apoio não)',
     (select count(*) = 4
        and bool_and(p.prosecdef and p.proconfig::text like '%search_path%'
                     and not has_function_privilege('anon', p.oid, 'execute')
-                    and has_function_privilege('authenticated', p.oid, 'execute'))
+                    and has_function_privilege('authenticated', p.oid, 'execute') = (p.proname <> 'eh_diretor_de_alguma_area'))
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'lida_interno'
        and p.proname in ('eh_diretor_de_alguma_area', 'reunioes_ve', 'reunioes_edita', 'reunioes_apaga'))
+  union all
+  select 8, 'anexos: o banco só aceita lista de objetos com url http(s)',
+    exists (select 1 from pg_constraint where conrelid = to_regclass('public.reunioes_internas')
+            and contype = 'c' and pg_get_constraintdef(oid) like '%jsonb_path_exists%')
   union all
   select 7, 'o gatilho que carimba quem criou existe',
     exists (select 1 from pg_trigger where tgrelid = to_regclass('public.reunioes_internas')

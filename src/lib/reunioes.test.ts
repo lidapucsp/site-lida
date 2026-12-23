@@ -26,7 +26,8 @@ describe('permissões das reuniões (repetem o banco)', () => {
     expect([podeVerReunioes(false, [c('diretor')]), podeEditarReunioes(false, [c('diretor')]), podeApagarReunioes(false, [c('diretor')])]).toEqual([true, true, false])
   })
   it('presidente, admin e admin do painel fazem tudo', () => {
-    for (const [adm, cargos] of [[false, [c('presidente')]], [false, [c('admin')]], [true, []]] as const) {
+    const casos: [boolean, { cargo: 'admin' | 'presidente' | 'diretor' | 'colaborador' }[]][] = [[false, [c('presidente')]], [false, [c('admin')]], [true, []]]
+    for (const [adm, cargos] of casos) {
       expect([podeVerReunioes(adm, cargos), podeEditarReunioes(adm, cargos), podeApagarReunioes(adm, cargos)]).toEqual([true, true, true])
     }
   })

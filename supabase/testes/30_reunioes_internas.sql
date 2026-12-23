@@ -110,26 +110,33 @@ select teste.ok(teste.pq($$ delete from public.reunioes_internas $$) = 0, 'diret
 select teste.nega($$ insert into public.reunioes_internas (data, titulo, anexos) values ('2026-12-11', 'x', '{"a":1}') $$, 'anexos precisam ser lista', '23514');
 select teste.nega($$ insert into public.reunioes_internas (data, titulo) values ('2026-12-11', '   ') $$, 'título em branco não vale', '23514');
 
+select teste.nega($$ insert into public.reunioes_internas (data, titulo, anexos) values ('2026-12-11', 'x', '[{"titulo":"a","url":"javascript:alert(1)"}]') $$, 'anexo com javascript: é recusado', '23514');
+select teste.nega($$ insert into public.reunioes_internas (data, titulo, anexos) values ('2026-12-11', 'x', '[{"titulo":"a"}]') $$, 'anexo sem url é recusado', '23514');
+select teste.nega($$ insert into public.reunioes_internas (data, titulo, anexos) values ('2026-12-11', 'x', '["https://a.com"]') $$, 'anexo que não é objeto é recusado', '23514');
+select teste.nega($$ insert into public.reunioes_internas (data, titulo, anexos) values ('2026-12-11', 'x', '[{"url":5}]') $$, 'url que não é texto é recusada', '23514');
+select teste.ok(teste.linhas($$ insert into public.reunioes_internas (data, titulo, anexos) values ('2026-12-11', 'Com anexos', '[{"titulo":"Ata","url":"https://drive.google.com/x"},{"url":"http://a.com"}]') $$) = 1, 'anexos https e http são aceitos');
+select teste.nega($$ select lida_interno.eh_diretor_de_alguma_area(teste.id('admin')) $$, 'ninguém logado executa a função de apoio (não espia quem é diretor)');
+
 -- diretor de outra área (Acadêmico): mesmo poder
 select teste.como('dir_acad');
-select teste.ok((select count(*) from public.reunioes_internas) = 3, 'diretor de outra área vê tudo');
+select teste.ok((select count(*) from public.reunioes_internas) = 4, 'diretor de outra área vê tudo');
 select teste.ok(teste.pq($$ update public.reunioes_internas set ata = 'ok' where titulo = 'Restrita' $$) = 1, 'diretor de outra área edita a restrita');
 -- quem é colaborador de uma área e diretor de outra
 select teste.como('dupla');
-select teste.ok((select count(*) from public.reunioes_internas) = 3, 'colaborador que dirige outra área vê tudo');
+select teste.ok((select count(*) from public.reunioes_internas) = 4, 'colaborador que dirige outra área vê tudo');
 
 -- ------------------------------------------------------------ Presidente, admin, admin do painel
 select teste.como('giovanna');
-select teste.ok((select count(*) from public.reunioes_internas) = 3, 'presidente vê tudo');
+select teste.ok((select count(*) from public.reunioes_internas) = 4, 'presidente vê tudo');
 select teste.ok(teste.linhas($$ insert into public.reunioes_internas (data, titulo) values ('2026-12-12', 'Da presidente') $$) = 1, 'presidente cria');
 select teste.ok(teste.pq($$ update public.reunioes_internas set ata = 'p' where titulo = 'Da presidente' $$) = 1, 'presidente edita');
 select teste.ok(teste.pq($$ delete from public.reunioes_internas where titulo = 'Da presidente' $$) = 1, 'presidente apaga de vez');
 select teste.como('admin');
-select teste.ok((select count(*) from public.reunioes_internas) = 3, 'admin vê tudo');
+select teste.ok((select count(*) from public.reunioes_internas) = 4, 'admin vê tudo');
 select teste.ok(teste.linhas($$ insert into public.reunioes_internas (data, titulo) values ('2026-12-13', 'Do admin') $$) = 1, 'admin cria');
 select teste.ok(teste.pq($$ delete from public.reunioes_internas where titulo = 'Do admin' $$) = 1, 'admin apaga de vez');
 select teste.como('admin_painel');
-select teste.ok((select count(*) from public.reunioes_internas) = 3, 'admin do painel (sem cargo) vê tudo');
+select teste.ok((select count(*) from public.reunioes_internas) = 4, 'admin do painel (sem cargo) vê tudo');
 select teste.ok(teste.linhas($$ insert into public.reunioes_internas (data, titulo) values ('2026-12-14', 'Do painel') $$) = 1, 'admin do painel cria');
 select teste.ok(teste.pq($$ delete from public.reunioes_internas where titulo = 'Do painel' $$) = 1, 'admin do painel apaga de vez');
 
@@ -137,4 +144,4 @@ select teste.ok(teste.pq($$ delete from public.reunioes_internas where titulo = 
 select teste.como('giovanna');
 select teste.ok(teste.pq($$ delete from public.reunioes_internas where restrita $$) = 2, 'presidente apaga as restritas');
 reset role;
-select teste.ok((select count(*) from public.reunioes_internas) = 1, 'sobrou só a aberta (a restrita e a do diretor, também restrita, foram apagadas)');
+select teste.ok((select count(*) from public.reunioes_internas) = 2, 'sobraram a aberta e a com anexos (as restritas foram apagadas)');

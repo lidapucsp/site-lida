@@ -36,7 +36,9 @@ create table if not exists public.reunioes_internas (
   encaminhamentos text not null default '' check (char_length(encaminhamentos) <= 20000),
   -- lista de {"titulo": "...", "url": "https://..."}
   anexos jsonb not null default '[]'::jsonb
-    check (jsonb_typeof(anexos) = 'array' and jsonb_array_length(anexos) <= 30 and pg_column_size(anexos) <= 20000),
+    check (jsonb_typeof(anexos) = 'array' and jsonb_array_length(anexos) <= 30 and pg_column_size(anexos) <= 20000
+    -- cada anexo é um objeto com url de texto começando em http:// ou https:// (a tela também filtra)
+    and not jsonb_path_exists(anexos, '$[*] ? (!(@.type() == "object" && @.url.type() == "string" && @.url like_regex "^https?://"))')),
   restrita boolean not null default false,
   arquivada_em timestamptz,
   criado_por uuid references auth.users (id) on delete set null,
@@ -79,9 +81,11 @@ returns boolean language sql stable security definer set search_path = public, p
      and (lida_interno.eh_gestor_geral(auth.uid()) or coalesce(public.is_admin(auth.uid()), false))
 $$;
 
+-- eh_diretor_de_alguma_area(uuid) é só de apoio (recebe qualquer uuid): ninguém a executa pela API.
+-- As funções reunioes_* são security definer e a chamam com o poder do dono.
 revoke all on function lida_interno.eh_diretor_de_alguma_area(uuid), lida_interno.reunioes_ve(),
-  lida_interno.reunioes_edita(), lida_interno.reunioes_apaga() from public, anon;
-grant execute on function lida_interno.eh_diretor_de_alguma_area(uuid), lida_interno.reunioes_ve(),
+  lida_interno.reunioes_edita(), lida_interno.reunioes_apaga() from public, anon, authenticated;
+grant execute on function lida_interno.reunioes_ve(),
   lida_interno.reunioes_edita(), lida_interno.reunioes_apaga() to authenticated;
 
 -- ============================================================
