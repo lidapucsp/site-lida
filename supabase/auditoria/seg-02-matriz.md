@@ -54,9 +54,9 @@ Storage: não há buckets. Tempo real: só `realtime.messages` está publicado (
 
 ## Fora do escopo (problemas que já existiam)
 
-- Contadores do fórum não sobem quando quem curte ou comenta não é o autor do post (função sem `security definer`).
+- ~~Contadores do fórum não sobem quando quem curte ou comenta não é o autor do post (função sem `security definer`).~~ Resolvido na SEG-04 (`20261224000000`).
 - ~~Admin não consegue desativar eixos, eventos, publicacoes, membros e calendario.~~ Resolvido na SEG-03.
-- `autor_nome` e `autor_avatar` (fórum e chat) vêm do navegador e podem ser falsificados.
+- ~~`autor_nome` e `autor_avatar` (fórum e chat) vêm do navegador e podem ser falsificados.~~ Resolvido na SEG-04, junto com datas, reativação de conteúdo moderado, entrega em tarefa alheia e Realtime do chat.
 - Formulário de contato não tem limite de tamanho nem proteção contra spam.
 
 ## O que facilita PERM-01/02
