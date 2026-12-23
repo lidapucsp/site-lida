@@ -261,3 +261,19 @@ Quem marcou e quando são carimbados por um gatilho (o cliente não escolhe); o 
 **Para o AUTO-02 (certificados):** presença de uma pessoa = `select count(*) from presencas where aprovado_id = ...`; encontros da turma = `calendario` ativo de aula/oficina no período. O percentual da tela usa os encontros ativos desde a data escolhida (padrão: 1º/jan ou 1º/jul do ano da turma, pelo `periodo` "2026.2").
 
 Aplicar (depois de PERM-02 e SITE-07): `migrations/20261222000001_pres01_presenca.sql`, depois `auditoria/pres-01-confirmar.sql` (10 linhas `ok = true`). Desfazer: `reversao/20261222000001_pres01_presenca.sql` (apaga as presenças marcadas). Regras da tela em `src/lib/presenca.ts`: mudou lá no banco, mude aqui. Testes: `testes/30_presenca.sql`.
+
+## Defeitos menores da SEG-02 (SEG-04)
+
+Fórum, chat e entregas (recursos hoje desligados no site, mas o banco está ativo). Não mexe nas tabelas do sistema novo.
+
+| Defeito | Causa | O que o banco faz agora |
+|---|---|---|
+| Contadores do fórum não subiam | A função antiga rodava com o direito de quem curtia/comentava; o RLS só deixa o autor alterar o post, então o `update` atingia 0 linhas sem erro | Gatilhos `zz_seg04_contadores` **recalculam** (count) com função `security definer`; o valor final é sempre a contagem real. A migration também corrige os contadores já defasados |
+| Autor reativava post/comentário moderado | `guarda_forum` não olhava `ativo` | Quem não é admin não altera conteúdo desativado (nem reativa, nem edita). Autor ainda desativa o próprio conteúdo ativo |
+| Data, nome e avatar falsificáveis | Vinham do navegador | Gatilho `seg04_carimba_autoria` (fórum, chat, entregas): `created_at`/`updated_at` = agora; `autor_nome`/`autor_avatar` vêm do `profiles` (nome, senão username, senão "Membro"). Nome/avatar/data não mudam na edição; no chat, só texto e anexo mudam. SQL Editor e service role ficam livres |
+| Entrega em tarefa de outra pessoa | A regra só exigia enxergar a tarefa | Exige `tarefas_ecossistema.atribuido_para = auth.uid()` (mantém as travas anteriores) |
+| Chat não atualizava sozinho | `chat_mensagens` não estava na publicação `supabase_realtime` | Tabela adicionada à publicação; o Realtime respeita o RLS |
+
+Aplicar (depois da SEG-02): `migrations/20261224000000_seg04_defeitos_menores.sql`, depois `auditoria/seg-04-confirmar.sql` (8 linhas `ok = true`). Desfazer: `reversao/20261224000000_seg04_defeitos_menores.sql` (atenção ao último passo: tira o chat do Realtime). Testes: `bash supabase/testes/rodar-seg04.sh` (PostgreSQL local; tabelas simuladas a partir do que a SEG-02 documenta, não da produção).
+
+Não mudou o schema (`src/types/database.ts` igual). O gatilho antigo do contador não está no repositório e continua no banco: não atrapalha, pois o novo roda por último e recalcula.
