@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom'
-import { KanbanSquare, UserCog } from 'lucide-react'
+import { ClipboardList, KanbanSquare, UserCog } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useCargos } from '@/hooks/useCargos'
 import { podeGerenciarCargos } from '@/lib/quadro'
+import { podeVerReunioes } from '@/lib/reunioes'
 
 interface Props {
   userId: string | undefined
@@ -22,6 +23,14 @@ export function AtalhosInternos({ userId, adminDoPainel }: Props) {
           <Link to="/quadro">
             <KanbanSquare className="w-4 h-4 mr-2" />
             Tarefas
+          </Link>
+        </Button>
+      )}
+      {podeVerReunioes(adminDoPainel, cargos) && (
+        <Button asChild variant="ghost" size="sm" className="text-cream hover:bg-gold/20 hover:text-gold">
+          <Link to="/reunioes-internas">
+            <ClipboardList className="w-4 h-4 mr-2" />
+            Reuniões
           </Link>
         </Button>
       )}

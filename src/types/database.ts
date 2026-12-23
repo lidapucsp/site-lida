@@ -1320,6 +1320,49 @@ export interface Database {
         }
         Relationships: []
       }
+      reunioes_internas: {
+        Row: {
+          id: string
+          data: string
+          titulo: string
+          participantes: string
+          pauta: string
+          ata: string
+          transcricao: string
+          encaminhamentos: string
+          anexos: { titulo: string; url: string }[]
+          restrita: boolean
+          arquivada_em: string | null
+          criado_por: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          data: string
+          titulo: string
+          participantes?: string
+          pauta?: string
+          ata?: string
+          transcricao?: string
+          encaminhamentos?: string
+          anexos?: { titulo: string; url: string }[]
+          restrita?: boolean
+          arquivada_em?: string | null
+        }
+        Update: {
+          data?: string
+          titulo?: string
+          participantes?: string
+          pauta?: string
+          ata?: string
+          transcricao?: string
+          encaminhamentos?: string
+          anexos?: { titulo: string; url: string }[]
+          restrita?: boolean
+          arquivada_em?: string | null
+        }
+        Relationships: []
+      }
       quadro_tarefas: {
         Row: {
           id: string
