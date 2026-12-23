@@ -36,21 +36,21 @@ export default function AreaMembros() {
     <div className="min-h-screen bg-gradient-to-br from-cream via-white to-gold-light/10">
       {/* Header */}
       <header className="bg-navy-deep/95 backdrop-blur-xl text-cream border-b border-gold/20 sticky top-0 z-50 shadow-xl">
-        <div className="container mx-auto px-4 py-6">
+        <div className="container mx-auto px-4 py-3 sm:py-6">
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
               <img src="/LIDA-logo-branco.PNG" alt="LIDA" className="h-10 w-auto object-contain hidden md:block" />
-              <Avatar className="h-12 w-12 border-2 border-gold">
+              <Avatar className="h-10 w-10 sm:h-12 sm:w-12 border-2 border-gold">
                 <AvatarImage src={profile?.avatar_url || ''} />
                 <AvatarFallback className="bg-gold text-navy font-bold">
                   {profile?.username?.charAt(0).toUpperCase() || 'M'}
                 </AvatarFallback>
               </Avatar>
               <div>
-                <h1 className="text-lg sm:text-2xl font-display font-bold leading-tight">
+                <h1 className="text-base sm:text-2xl font-display font-bold leading-tight truncate">
                   Bem-vindo(a), {profile?.full_name || profile?.username}!
                 </h1>
-                <p className="text-gold-light text-sm">Área de Membros LIDA</p>
+                <p className="text-gold-light text-xs sm:text-sm">Área de Membros LIDA</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-3">

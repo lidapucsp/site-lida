@@ -205,7 +205,7 @@ export default function ReunioesSection() {
                     <div>
                       <span className="font-semibold text-navy">Data:</span>
                       <p className="text-navy-light">
-                        {format(new Date(reuniaoAberta.data_aula), "d 'de' MMMM, yyyy", { locale: ptBR })}
+                        {format(parse(reuniaoAberta.data_aula, 'yyyy-MM-dd', new Date()), "d 'de' MMMM, yyyy", { locale: ptBR })}
                       </p>
                     </div>
                   )}
