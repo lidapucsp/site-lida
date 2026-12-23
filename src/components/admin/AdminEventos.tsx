@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePodeApagar } from '@/hooks/usePodeApagar'
 import { useEventos } from '@/hooks/useEventos'
 import { useColunaExiste } from '@/hooks/useColunaExiste'
 import { supabase } from '@/lib/supabase'
@@ -15,6 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Plus, Pencil, Trash2, Loader2 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import type { Database } from '@/types/database'
+import { parseISO } from 'date-fns'
 
 type Evento = Database['public']['Tables']['eventos']['Row']
 type EventoInsert = Database['public']['Tables']['eventos']['Insert']
@@ -27,6 +29,7 @@ const seloParticipacao: Record<Participacao, string> = {
 }
 
 export function AdminEventos() {
+  const podeApagar = usePodeApagar('marketing')
   const { eventos, loading, error, refetch } = useEventos({ status: 'todos' })
   const { toast } = useToast()
   const temParticipacao = useColunaExiste('eventos', 'participacao_lida')
@@ -474,7 +477,7 @@ export function AdminEventos() {
                   </TableCell>
                   <TableCell className="capitalize">{evento.tipo}</TableCell>
                   <TableCell>
-                    {new Date(evento.data_evento).toLocaleDateString('pt-BR')}
+                    {parseISO(evento.data_evento).toLocaleDateString('pt-BR')}
                   </TableCell>
                   <TableCell className="max-w-xs truncate">{evento.local || '-'}</TableCell>
                   <TableCell>{getStatusBadge(evento.status)}</TableCell>
@@ -487,14 +490,16 @@ export function AdminEventos() {
                       >
                         <Pencil className="w-4 h-4" />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleDelete(evento.id)}
-                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
+                      {podeApagar && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDelete(evento.id)}
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

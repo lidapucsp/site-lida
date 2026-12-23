@@ -134,10 +134,7 @@ const Calendario = () => {
 
           <div className="bg-white rounded-2xl border border-navy/10 p-8 text-center reveal">
             <h3 className="font-display font-bold text-lg mb-2 text-navy">Google Calendar</h3>
-            <p className="text-sm text-muted-foreground mb-4">Adicione o calendário do LIDA ao seu Google Calendar para não perder nenhum evento.</p>
-            <div className="bg-muted rounded-lg h-48 flex items-center justify-center text-sm text-muted-foreground">
-              [Embed Google Calendar — placeholder]
-            </div>
+            <p className="text-sm text-muted-foreground">Adicione o calendário do LIDA ao seu Google Calendar para não perder nenhum evento.</p>
           </div>
         </div>
       </section>

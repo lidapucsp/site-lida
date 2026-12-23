@@ -1,0 +1,337 @@
+import { useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
+import { Archive, ArchiveRestore, Pencil, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  acoesPermitidas,
+  candidatosAResponsavel,
+  dirige,
+  ehGestorGeral,
+  motivoEdicao,
+  motivoRemocao,
+  motivosDoCartao,
+  nomeArea,
+  quemAprovaPedido,
+  revisoresDe,
+  vaiParaRevisao,
+  COLUNAS,
+  type Acao,
+  type Pessoa,
+  type Tarefa,
+} from '@/lib/permissoesTarefas'
+import { arquivarTarefa, editarTarefa, excluirTarefa, moverTarefa, restaurarTarefa, type DadosDaTarefa } from '@/lib/quadro'
+import type { Executar } from '@/hooks/useQuadro'
+import { cn, formatDateBR } from '@/lib/utils'
+import { CamposTarefa } from './CamposTarefa'
+import { atrasada } from './util'
+
+interface Props {
+  tarefa: Tarefa
+  usuario: Pessoa
+  pessoas: Pessoa[]
+  executar: Executar
+  /** Uma gravação está em andamento. */
+  ocupado: boolean
+  onFechar: () => void
+}
+
+const NOME_PRIORIDADE = { baixa: 'Baixa', media: 'Média', alta: 'Alta' }
+
+export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFechar }: Props) {
+  const [tela, setTela] = useState<'ver' | 'editar' | 'recusar' | 'devolver' | 'excluir'>('ver')
+  const [rascunho, setRascunho] = useState<DadosDaTarefa & { responsavelId: string | null }>(tarefa)
+  const [responsavelEscolhido, setResponsavelEscolhido] = useState(tarefa.responsavelId ?? '')
+  const [texto, setTexto] = useState('')
+
+  /** Cada edição começa do que está salvo; assim "Cancelar" descarta tudo. */
+  const editar = () => {
+    setRascunho(tarefa)
+    setTela('editar')
+  }
+
+  const nome = (id: string | null) => pessoas.find((p) => p.id === id)?.nome ?? 'A definir'
+  const acoes = acoesPermitidas(usuario, tarefa, pessoas)
+  const revisores = revisoresDe(tarefa, pessoas)
+  const candidatos = candidatosAResponsavel(tarefa, pessoas)
+  const passaPorRevisao = vaiParaRevisao(tarefa)
+  const trocaResponsavel = ehGestorGeral(usuario) || dirige(usuario, tarefa.area)
+  const etapa =
+    tarefa.status === 'recusada' ? 'Pedido recusado' : COLUNAS.find((c) => c.id === tarefa.status)?.titulo
+  const status = tarefa.arquivada ? `Arquivada · ${etapa}` : etapa
+  const semEdicao = motivoEdicao(usuario, tarefa)
+  const semRemocao = motivoRemocao(usuario, tarefa, pessoas)
+  // Arquivada tem um aviso só: o de que precisa restaurar.
+  const motivos = [
+    ...motivosDoCartao(usuario, tarefa, pessoas),
+    ...(semEdicao && !tarefa.arquivada ? [semEdicao] : []),
+    ...(semRemocao ? [semRemocao] : []),
+  ]
+
+  const rotulo: Record<Acao, string> = {
+    iniciar: 'Começar',
+    voltar_a_fazer: 'Voltar para A fazer',
+    finalizar: passaPorRevisao ? 'Enviar para revisão' : 'Concluir',
+    aprovar_entrega: 'Aprovar entrega',
+    devolver: 'Devolver para ajustes',
+    reabrir: 'Reabrir',
+    aprovar_pedido: 'Aprovar pedido',
+    recusar_pedido: 'Recusar',
+    reenviar: 'Enviar de novo',
+  }
+  const secundarias: Acao[] = ['voltar_a_fazer', 'devolver', 'recusar_pedido', 'reabrir']
+  const feito: Record<Acao, string> = {
+    iniciar: 'Tarefa em andamento.',
+    voltar_a_fazer: 'Tarefa voltou para A fazer.',
+    finalizar: passaPorRevisao ? 'Enviada para revisão.' : 'Tarefa concluída.',
+    aprovar_entrega: 'Entrega aprovada.',
+    devolver: 'Devolvida para ajustes.',
+    reabrir: 'Tarefa reaberta.',
+    aprovar_pedido: 'Pedido aprovado.',
+    recusar_pedido: 'Pedido recusado.',
+    reenviar: 'Pedido enviado de novo.',
+  }
+
+  const fecharSeDeuCerto = async (operacao: () => Promise<unknown>, sucesso: string) => {
+    if (await executar(operacao, sucesso)) onFechar()
+  }
+
+  const arquivar = (restaurar: boolean) =>
+    fecharSeDeuCerto(
+      () => (restaurar ? restaurarTarefa : arquivarTarefa)(tarefa.id),
+      restaurar ? 'Tarefa restaurada.' : 'Tarefa arquivada.',
+    )
+
+  const mover = (acao: Acao) =>
+    fecharSeDeuCerto(
+      () =>
+        moverTarefa(tarefa.id, acao, {
+          responsavelId: acao === 'aprovar_pedido' ? responsavelEscolhido : undefined,
+          texto,
+        }),
+      feito[acao],
+    )
+
+  const clicar = (acao: Acao) => {
+    if (acao === 'recusar_pedido') setTela('recusar')
+    else if (acao === 'devolver') setTela('devolver')
+    else mover(acao)
+  }
+
+  const salvar = async (e: FormEvent) => {
+    e.preventDefault()
+    if (await executar(() => editarTarefa(tarefa.id, rascunho), 'Tarefa atualizada.')) {
+      setResponsavelEscolhido(rascunho.responsavelId ?? '')
+      setTela('ver')
+    }
+  }
+
+  const campo = (titulo: string, valor: string, destaque = false) => (
+    <div>
+      <dt className="text-xs text-muted-foreground">{titulo}</dt>
+      <dd className={cn('text-sm font-medium text-navy', destaque && 'text-red-700')}>{valor}</dd>
+    </div>
+  )
+
+  return (
+    <Dialog open onOpenChange={(aberto) => !aberto && onFechar()}>
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl p-5 sm:p-6">
+        <DialogHeader className="pr-6 text-left">
+          <DialogDescription className="text-xs font-bold uppercase tracking-wider text-gold-dark">
+            {status}
+          </DialogDescription>
+          <DialogTitle className="leading-snug text-navy">
+            {tela === 'editar' ? 'Editar tarefa' : tarefa.titulo}
+          </DialogTitle>
+        </DialogHeader>
+
+        {tela === 'editar' ? (
+          <form onSubmit={salvar} className="space-y-4">
+            <CamposTarefa valor={rascunho} onMudar={(v) => setRascunho({ ...rascunho, ...v })} />
+            {trocaResponsavel && (
+              <div className="space-y-1.5">
+                <Label htmlFor="responsavel">Responsável</Label>
+                <Select
+                  value={rascunho.responsavelId ?? ''}
+                  onValueChange={(v) => setRascunho({ ...rascunho, responsavelId: v })}
+                >
+                  <SelectTrigger id="responsavel">
+                    <SelectValue placeholder="A definir" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {candidatos.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {tarefa.status === 'revisao' && rascunho.responsavelId !== tarefa.responsavelId && (
+                  <p className="text-xs text-muted-foreground">
+                    Ao salvar, a tarefa volta para "A fazer": a entrega em revisão era de outra pessoa.
+                  </p>
+                )}
+              </div>
+            )}
+            {!trocaResponsavel && (
+              <p className="text-xs text-muted-foreground">
+                Quem escolhe o responsável é a direção de {nomeArea(tarefa.area)}.
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setTela('ver')}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="hero" disabled={ocupado}>
+                Salvar
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <div className="space-y-4">
+            {tarefa.descricao && <p className="whitespace-pre-wrap text-sm text-navy-light">{tarefa.descricao}</p>}
+
+            {tarefa.motivoRecusa && (
+              <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">
+                <strong>Motivo da recusa:</strong> {tarefa.motivoRecusa}
+              </p>
+            )}
+            {tarefa.comentarioRevisao && (
+              <p className="rounded-xl bg-gold/15 p-3 text-sm text-navy">
+                <strong>Devolvida para ajustes:</strong> {tarefa.comentarioRevisao}
+              </p>
+            )}
+
+            <dl className="grid grid-cols-2 gap-3 rounded-xl bg-cream p-4">
+              {campo('Responsável', nome(tarefa.responsavelId))}
+              {campo('Área', nomeArea(tarefa.area))}
+              {campo('Criada por', nome(tarefa.criadorId))}
+              {campo(
+                'Prazo',
+                tarefa.prazo ? `${formatDateBR(tarefa.prazo)}${atrasada(tarefa) ? ' (atrasada)' : ''}` : 'Sem prazo',
+                atrasada(tarefa),
+              )}
+              {campo('Prioridade', NOME_PRIORIDADE[tarefa.prioridade])}
+              {campo(
+                'Quem aprova a entrega',
+                !tarefa.responsavelId
+                  ? 'Definido na aprovação'
+                  : passaPorRevisao
+                    ? revisores.map(nome).join(', ') || 'Presidência ou admin'
+                    : 'Sem revisão',
+              )}
+            </dl>
+
+            {tela === 'ver' && acoes.includes('aprovar_pedido') && (
+              <div className="space-y-1.5">
+                <Label htmlFor="aprovar-responsavel">Quem vai fazer?</Label>
+                <Select value={responsavelEscolhido} onValueChange={setResponsavelEscolhido}>
+                  <SelectTrigger id="aprovar-responsavel">
+                    <SelectValue placeholder={`Escolha alguém de ${nomeArea(tarefa.area)}`} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {candidatos.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {(tela === 'recusar' || tela === 'devolver') && (
+              <div className="space-y-1.5">
+                <Label htmlFor="texto">
+                  {tela === 'recusar' ? 'Motivo da recusa' : 'O que precisa ajustar? (opcional)'}
+                </Label>
+                <Textarea id="texto" autoFocus maxLength={2000} value={texto} onChange={(e) => setTexto(e.target.value)} rows={3} />
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button variant="outline" onClick={() => setTela('ver')}>
+                    Cancelar
+                  </Button>
+                  <Button disabled={ocupado} onClick={() => mover(tela === 'recusar' ? 'recusar_pedido' : 'devolver')}>
+                    {tela === 'recusar' ? 'Recusar pedido' : 'Devolver'}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {tela === 'excluir' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-3">
+                <p className="text-sm text-red-800">Excluir de vez? Para só tirar do quadro, use Arquivar.</p>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setTela('ver')}>
+                    Cancelar
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={ocupado}
+                    onClick={() => fecharSeDeuCerto(() => excluirTarefa(tarefa.id), 'Tarefa excluída.')}
+                  >
+                    Excluir
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {tela === 'ver' && (
+              <>
+                {acoes.length > 0 && (
+                  <div className="flex flex-col gap-2 sm:flex-row-reverse">
+                    {acoes.map((acao) => (
+                      <Button
+                        key={acao}
+                        variant={secundarias.includes(acao) ? 'outline' : 'hero'}
+                        disabled={ocupado}
+                        onClick={() => clicar(acao)}
+                      >
+                        {rotulo[acao]}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+                {tarefa.status === 'pendente' && acoes.length > 0 && tarefa.criadorId === usuario.id && (
+                  <p className="text-sm text-muted-foreground">
+                    Aguardando {quemAprovaPedido(tarefa.area, tarefa.criadorId, pessoas)} aprovar.
+                  </p>
+                )}
+                {motivos.length > 0 && (
+                  <ul className="space-y-1 text-xs text-muted-foreground">
+                    {motivos.map((motivo) => (
+                      <li key={motivo}>{motivo}</li>
+                    ))}
+                  </ul>
+                )}
+                {(!semEdicao || !semRemocao) && (
+                  <div className="flex flex-wrap items-center gap-1 border-t border-navy/10 pt-3">
+                    {!semEdicao && (
+                      <Button size="sm" variant="ghost" onClick={editar}>
+                        <Pencil /> Editar
+                      </Button>
+                    )}
+                    {!semRemocao && (
+                      <>
+                        <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => arquivar(Boolean(tarefa.arquivada))}>
+                          {tarefa.arquivada ? <ArchiveRestore /> : <Archive />}
+                          {tarefa.arquivada ? 'Restaurar' : 'Arquivar'}
+                        </Button>
+                        <Button size="sm" variant="ghost" className="ml-auto text-red-700" onClick={() => setTela('excluir')}>
+                          <Trash2 /> Excluir
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}

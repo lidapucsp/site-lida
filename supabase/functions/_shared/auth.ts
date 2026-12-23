@@ -17,8 +17,11 @@ function fail(error: string, status: number) {
 }
 
 /**
- * Identifica quem chama pelo token (JWT) e exige profiles.is_admin.
+ * Identifica quem chama pelo token (JWT) e exige profiles.is_admin OU o cargo de presidente
+ * (tabela pessoas_cargos, consultada aqui no banco: nunca por dado enviado pelo cliente).
  * Nunca confia em IDs enviados no corpo da requisição.
+ * `ehAdmin` no retorno diz se é admin de verdade (is_admin): a presidente passa, mas não
+ * concede nem mexe em admin. Quem precisa dessa trava confere `ehAdmin`.
  * Retorna { response } (401/403/500) quando a chamada deve ser recusada.
  */
 export async function requireAdmin(req: Request) {
@@ -45,7 +48,24 @@ export async function requireAdmin(req: Request) {
     console.error('[AUTH] Erro ao consultar profile:', profileError)
     return fail('Erro interno', 500)
   }
-  if (!profile?.is_admin) return fail('Acesso negado', 403)
+  const ehAdmin = profile?.is_admin === true
 
-  return { user, supabaseAdmin }
+  let ehPresidente = false
+  if (!ehAdmin) {
+    const { data: cargo, error: cargoError } = await supabaseAdmin
+      .from('pessoas_cargos')
+      .select('id')
+      .eq('pessoa_id', user.id)
+      .eq('cargo', 'presidente')
+      .limit(1)
+      .maybeSingle()
+    if (cargoError) {
+      console.error('[AUTH] Erro ao consultar cargo:', cargoError)
+      return fail('Erro interno', 500)
+    }
+    ehPresidente = Boolean(cargo)
+  }
+  if (!ehAdmin && !ehPresidente) return fail('Acesso negado', 403)
+
+  return { user, supabaseAdmin, ehAdmin }
 }

@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { RECURSOS } from '@/lib/recursos'
 import { useAuth } from '@/hooks/useAuth'
+import { useCargos } from '@/hooks/useCargos'
+import { podeEntrarNoPainel, temPoderTotal } from '@/lib/permissoesConteudo'
+import { AtalhosInternos } from '@/components/quadro/AtalhosInternos'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -18,7 +21,9 @@ import InteressesSection from '@/components/membros/InteressesSection'
 import EcossistemaSection from '@/components/membros/EcossistemaSection'
 
 export default function AreaMembros() {
-  const { profile, signOut } = useAuth()
+  const { user, profile, signOut } = useAuth()
+  const { cargos } = useCargos(user?.id)
+  const veOPainel = podeEntrarNoPainel(profile?.is_admin ?? false, cargos)
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('reunioes')
 
@@ -48,8 +53,9 @@ export default function AreaMembros() {
                 <p className="text-gold-light text-sm">Área de Membros LIDA</p>
               </div>
             </div>
-            <div className="flex items-center gap-3">
-              {profile?.is_admin ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <AtalhosInternos userId={user?.id} adminDoPainel={profile?.is_admin ?? false} />
+              {veOPainel ? (
                 <Button
                   variant="hero"
                   size="sm"
@@ -57,7 +63,7 @@ export default function AreaMembros() {
                   className="shadow-lg shadow-gold/20"
                 >
                   <Shield className="w-4 h-4 mr-2" />
-                  Painel Admin
+                  {temPoderTotal(profile?.is_admin ?? false, cargos) ? 'Painel Admin' : 'Painel de conteúdo'}
                 </Button>
               ) : (
                 <Button

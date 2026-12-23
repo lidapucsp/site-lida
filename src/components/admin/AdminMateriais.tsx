@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { usePodeApagar } from '@/hooks/usePodeApagar'
 import { useMateriais } from '@/hooks/useMateriais'
 import { useEixos } from '@/hooks/useEixos'
 import { supabase } from '@/lib/supabase'
@@ -30,6 +31,7 @@ import { format, parse  } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 
 export default function AdminMateriais() {
+  const podeApagar = usePodeApagar('academico')
   const { materiais, loading, refetch } = useMateriais({ includeInactive: true })
   const { eixos } = useEixos()
   const [dialogAberto, setDialogAberto] = useState(false)
@@ -152,13 +154,15 @@ export default function AdminMateriais() {
                         >
                           <Edit className="w-4 h-4" />
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDeletar(material.id)}
-                        >
-                          <Trash2 className="w-4 h-4 text-red-500" />
-                        </Button>
+                        {podeApagar && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDeletar(material.id)}
+                          >
+                            <Trash2 className="w-4 h-4 text-red-500" />
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>

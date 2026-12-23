@@ -24,20 +24,30 @@ trap parar EXIT
 sql() { "${B}psql" -X -q -h 127.0.0.1 -p "$PORTA" -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
 M2=20261210000002_perm02_areas_cargos.sql
 M3=20261210000003_tar02_quadro_tarefas.sql
+M4=20261217000000_perm05_edicao_por_area.sql
 
 echo "== Supabase simulado"
 sql -f "$RAIZ/testes/00_supabase_simulado.sql"
+
+echo "== Tabelas de conteúdo simuladas (com as regras atuais da produção)"
+sql -f "$RAIZ/testes/01_conteudo_simulado.sql"
 
 echo "== Migrations (duas vezes, para provar que podem ser repetidas)"
 for _ in 1 2; do
   sql -f "$RAIZ/migrations/$M2" >/dev/null
   sql -f "$RAIZ/migrations/$M3" >/dev/null
+  sql -f "$RAIZ/migrations/$M4" >/dev/null
 done
 
 echo "== Consulta de confirmação (tudo deve ser t)"
 CONFIRMA="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/perm-02-confirmar.sql")"
 echo "$CONFIRMA"
 if echo "$CONFIRMA" | grep -qv '| t$'; then echo "Confirmação falhou"; exit 1; fi
+
+echo "== PERM-05: consulta de confirmação (tudo deve ser t)"
+CONFIRMA5="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/perm-05-confirmar.sql")"
+echo "$CONFIRMA5"
+if echo "$CONFIRMA5" | grep -qv '| t$'; then echo "Confirmação PERM-05 falhou"; exit 1; fi
 
 echo "== Sobra da versão antiga: a confirmação acusa e reaplicar resolve"
 sql -c 'create policy "Admin gerencia cargos" on public.pessoas_cargos for all to authenticated using (true)'
@@ -48,7 +58,41 @@ RESTO="$(sql -t -A -c "select count(*) from pg_policies where policyname = 'Admi
 if [ "$RESTO" != "0" ]; then echo "A regra antiga continuou"; exit 1; fi
 echo "ok"
 
+echo "== PERM-05: banco com a versão anterior aplicada (regras 'Área edita ...' que deixavam o colaborador apagar)"
+sql <<'SQL'
+create policy "Área edita processos seletivos" on public.processos_seletivos for all to authenticated
+  using (lida_interno.edita_conteudo('administrativo')) with check (lida_interno.edita_conteudo('administrativo'));
+create policy "Área edita eventos" on public.eventos for all to authenticated
+  using (lida_interno.edita_conteudo('marketing')) with check (lida_interno.edita_conteudo('marketing'));
+create policy "Área edita processo_seletivo_faqs" on public.processo_seletivo_faqs for all to authenticated
+  using (lida_interno.edita_conteudo('administrativo')) with check (lida_interno.edita_conteudo('administrativo'));
+SQL
+sql -t -A -F ' | ' -f "$RAIZ/auditoria/perm-05-confirmar.sql" | grep -q '^2 | .*| f$' \
+  || { echo "A confirmação PERM-05 não acusou as regras da versão anterior"; exit 1; }
+sql -f "$RAIZ/migrations/$M4" >/dev/null
+ANTIGAS="$(sql -t -A <<'SQL'
+select count(*) from pg_policies where policyname like 'Área edita %'
+SQL
+)"
+if [ "$ANTIGAS" != "0" ]; then echo "A migration deixou regras da versão anterior: $ANTIGAS"; exit 1; fi
+sql -t -A -F ' | ' -f "$RAIZ/auditoria/perm-05-confirmar.sql" | grep -qv '| t$' && { echo "Confirmação PERM-05 falhou depois da limpeza"; exit 1; }
+echo "ok"
+
+echo "== PERM-05: reversão tira só as regras novas e as de admin continuam"
+sql -f "$RAIZ/reversao/$M4" >/dev/null
+RESTO5="$(sql -t -A <<'SQL'
+select (select count(*) from pg_policies where policyname like 'Área %' or policyname like 'Presidência %' or policyname = 'Admin e presidência editam eixos')
+  + (select count(*) from pg_proc where proname like 'edita_conteudo%' or proname in ('apaga_conteudo', 'eu_presidente'))
+  + (select count(*) from pg_proc where proname = 'guarda_profiles' and prosrc like '%eu_presidente%')
+  + (select 1 - count(*) from pg_policies where tablename = 'eventos' and policyname = 'Admins gerenciam')
+SQL
+)"
+if [ "$RESTO5" != "0" ]; then echo "A reversão PERM-05 deixou sobras ou tirou demais: $RESTO5"; exit 1; fi
+sql -f "$RAIZ/migrations/$M4" >/dev/null
+echo "ok"
+
 echo "== Reversão e reaplicação"
+sql -f "$RAIZ/reversao/$M4" >/dev/null
 sql -f "$RAIZ/reversao/$M3" >/dev/null
 sql -f "$RAIZ/reversao/$M2" >/dev/null
 SOBRAS="$(sql -t -A -c "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -60,9 +104,15 @@ FUNCOES="$(sql -t -A -c "select count(*) from pg_proc
 if [ "$SOBRAS$FUNCOES" != "00" ]; then echo "A reversão deixou sobras: $SOBRAS $FUNCOES"; exit 1; fi
 sql -f "$RAIZ/migrations/$M2" >/dev/null
 sql -f "$RAIZ/migrations/$M3" >/dev/null
+sql -f "$RAIZ/migrations/$M4" >/dev/null
 echo "ok"
 
-echo "== Regras por cargo"
+echo "== Regras por cargo (quadro)"
 sql -o /dev/null -f "$RAIZ/testes/10_regras_quadro.sql"
+echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
+sql -c 'drop schema teste cascade' >/dev/null
+
+echo "== Regras por cargo (edição do conteúdo por área)"
+sql -o /dev/null -f "$RAIZ/testes/20_edicao_por_area.sql"
 echo "(sem falhas)"
 echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"

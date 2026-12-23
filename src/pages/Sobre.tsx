@@ -17,6 +17,13 @@ const FotoMembro = ({ src, nome, className }: { src: string | null; nome: string
   );
 };
 
+/** Só devolve endereço que abre; texto solto no cadastro não vira link quebrado. */
+const enderecoLinkedin = (valor: string | null) => {
+  const url = valor?.trim() ?? "";
+  if (/^https?:\/\//i.test(url)) return url;
+  return /^([a-z]+\.)?linkedin\.com\//i.test(url) ? `https://${url}` : null;
+};
+
 const Sobre = () => {
   const { membros: coordenadores, loading: loadingCoordenadores } = useMembros({ tipo: 'coordenador' });
   const { membros: presidentes, loading: loadingPresidentes } = useMembros({ tipo: 'presidente' });
@@ -64,9 +71,9 @@ const Sobre = () => {
                       <p className="text-muted-foreground leading-relaxed">
                         {coordenador.bio}
                       </p>
-                      {coordenador.linkedin_url && (
+                      {enderecoLinkedin(coordenador.linkedin_url) && (
                         <a 
-                          href={coordenador.linkedin_url} 
+                          href={enderecoLinkedin(coordenador.linkedin_url)!} 
                           target="_blank" 
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-2 mt-4 text-gold hover:text-gold-dark transition-colors"
@@ -106,9 +113,9 @@ const Sobre = () => {
                       <p className="text-muted-foreground leading-relaxed">
                         {presidente.bio}
                       </p>
-                      {presidente.linkedin_url && (
+                      {enderecoLinkedin(presidente.linkedin_url) && (
                         <a 
-                          href={presidente.linkedin_url} 
+                          href={enderecoLinkedin(presidente.linkedin_url)!} 
                           target="_blank" 
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-2 mt-4 text-gold hover:text-gold-dark transition-colors"
@@ -161,9 +168,9 @@ const Sobre = () => {
                   </div>
                   <h3 className="font-display font-bold text-lg mb-3 text-center">{member.nome}</h3>
                   <p className="text-muted-foreground text-sm leading-relaxed mb-4 text-center">{member.bio}</p>
-                  {member.linkedin_url && (
+                  {enderecoLinkedin(member.linkedin_url) && (
                     <a 
-                      href={member.linkedin_url} 
+                      href={enderecoLinkedin(member.linkedin_url)!} 
                       target="_blank" 
                       rel="noopener noreferrer"
                       className="flex items-center justify-center gap-2 text-navy hover:text-navy-light transition-colors text-sm"

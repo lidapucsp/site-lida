@@ -46,12 +46,10 @@ const CardProximo = ({ evento: e }: { evento: Evento }) => (
         <span className="flex items-center gap-1"><MapPin className="w-4 h-4" /> {e.local}</span>
       )}
     </div>
-    {e.url_inscricao ? (
+    {e.url_inscricao && (
       <Button variant="hero" size="sm" asChild className="btn-sweep">
         <a href={e.url_inscricao} target="_blank" rel="noopener noreferrer">Inscrever-se</a>
       </Button>
-    ) : (
-      <Button variant="hero" size="sm">Inscrever-se</Button>
     )}
   </div>
 );

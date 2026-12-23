@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -28,6 +29,10 @@ import GerenciarEcossistema from "./pages/GerenciarEcossistema";
 import AreaMembros from "./pages/AreaMembros";
 import NotFound from "./pages/NotFound";
 
+// Sistema interno novo: carregado só quando acessado.
+const Quadro = lazy(() => import("./pages/quadro/Quadro"));
+const Pessoas = lazy(() => import("./pages/quadro/Pessoas"));
+
 const queryClient = new QueryClient();
 
 const App = () => (
@@ -57,7 +62,7 @@ const App = () => (
           <Route 
             path="/admin" 
             element={
-              <ProtectedRoute requireAdmin>
+              <ProtectedRoute requirePainel>
                 <Admin />
               </ProtectedRoute>
             } 
@@ -93,6 +98,26 @@ const App = () => (
                 <AreaMembros />
               </ProtectedRoute>
             } 
+          />
+          <Route
+            path="/quadro"
+            element={
+              <ProtectedRoute>
+                <Suspense fallback={null}>
+                  <Quadro />
+                </Suspense>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/quadro/pessoas"
+            element={
+              <ProtectedRoute>
+                <Suspense fallback={null}>
+                  <Pessoas />
+                </Suspense>
+              </ProtectedRoute>
+            }
           />
           <Route path="*" element={<NotFound />} />
         </Routes>

@@ -130,8 +130,65 @@ Fazer só depois que a tela nova estiver no ar, num script próprio, revisado an
 
 ## Testes
 
-`bash supabase/testes/rodar.sh` cria um PostgreSQL temporário, aplica as migrations, testa a reversão e simula cada cargo, inclusive as tentativas que devem ser negadas.
+`bash supabase/testes/rodar.sh` cria um PostgreSQL temporário, aplica as migrations (inclusive a PERM-05, sobre tabelas de conteúdo simuladas com as regras de hoje), testa a reversão e simula cada cargo, inclusive as tentativas que devem ser negadas (`10_regras_quadro.sql` e `20_edicao_por_area.sql`).
 
-## Próximo passo já preparado
+## Edição do conteúdo do site por área e poderes da presidente (PERM-05)
 
-"Quem edita o conteúdo do site" (eventos por Marketing etc.) pode usar a função `lida_interno.da_area(auth.uid(), 'marketing')` em novas regras, somada a admin e presidente. Será preciso liberar o `execute` dela para `authenticated`.
+### Conteúdo por área
+
+Diretor e colaborador de uma área editam o conteúdo dela pelo painel `/admin`.
+
+| Área | Edita | Tabelas |
+|---|---|---|
+| Marketing | eventos e publicações | `eventos`, `publicacoes` |
+| Acadêmico | calendário, reuniões e materiais | `calendario`, `aulas`, `materiais` |
+| Administrativo | equipe da página Sobre e processo seletivo | `membros`, `processos_seletivos` e as 7 `processo_seletivo_*` |
+| Tecnologia, Parcerias | nada do site | |
+
+| | Vê (inclusive ocultos) | Cria | Altera e desativa | **Apaga de vez** |
+|---|---|---|---|---|
+| Colaborador da área | sim | sim | sim | **não** |
+| Diretor da área | sim | sim | sim | sim |
+| Presidente, admin (cargo), admin do painel (`is_admin`) | sim | sim | sim | sim |
+| Quem não tem cargo, ou é de outra área | só o que já era público | não | não | não |
+
+Cada tabela tem 4 regras ("Área vê/cria/altera/apaga <tabela>"), somadas às de admin. Leitura pública, itens ocultos (`ativo`, `exibir_site`) e soft delete não mudaram. `eixos`: só admin e presidente (cargos).
+
+**Cascata:** apagar um `processos_seletivos` leva junto aprovados, FAQ e os demais itens dele. Como o colaborador não apaga o processo, não dispara a cascata; o diretor do Administrativo, a presidente e o admin sim, e isso é esperado. Prefira desativar (`exibir_site`).
+
+### Presidente: quase tudo que o admin faz
+
+O cargo `presidente` vê e faz tudo no painel: comunicados, participantes (contas), contatos, ecossistema, tarefas antigas e resumo, além das três áreas e dos eixos. **Única trava: só o admin concede ou retira o acesso de admin** (`profiles.is_admin`, e o cargo `admin` em `pessoas_cargos`, que já era só do admin).
+
+No banco: regra "Presidência gerencia <tabela>" em `comunicados`, `contatos`, `tarefas`, `equipes`, `funcoes_equipe`, `membros_equipe`, `metricas_membros`, `tarefas_ecossistema`, `entregas` e `comunicados_ecossistema`; "Presidência edita perfis" em `profiles` (só alterar). Os gatilhos `guarda_profiles`, `guarda_comunicados_ecossistema` e `guarda_tarefas_ecossistema` passam a tratar a presidente como admin, **menos** `guarda_profiles` no `is_admin`, no `id` e no `created_at`. Ficaram de fora o fórum, o chat e os interesses (desligados no site).
+
+Nas Edge Functions, `_shared/auth.ts` aceita `is_admin` **ou** cargo `presidente`, consultado no banco com a service role pelo token do chamador (nunca por dado do cliente). `manage-users`: a presidente cria contas, mas não remove um admin (`is_admin` ou cargo `admin`) nem a si mesma. `responder-contato` e `send-email` aceitam a presidente.
+
+O cargo `admin` sozinho (sem `is_admin`) continua só com as três áreas e os eixos: o painel de hoje segue amarrado a `is_admin`.
+
+### Na tela
+
+`/admin` abre para `is_admin`, presidente ou quem tem cargo de Marketing, Acadêmico ou Administrativo (só a sua área). `/admin/tarefas`, `/admin/contatos` e `/admin/ecossistema` abrem para `is_admin` e presidente. O botão de apagar some para quem não pode (`src/hooks/usePodeApagar.tsx`) e o interruptor "Admin" dos participantes só aparece para `is_admin`. As regras da tela estão em `src/lib/permissoesConteudo.ts` e repetem as do banco: mudou lá, mude aqui.
+
+### Aplicar e desfazer
+
+No SQL Editor, depois das duas migrations do sistema novo:
+
+1. `migrations/20261217000000_perm05_edicao_por_area.sql`
+2. `auditoria/perm-05-confirmar.sql` (as 9 linhas devem mostrar `ok = true`)
+
+Depois, publicar as funções (ver o relatório do PERM-05): `supabase functions deploy manage-users responder-contato send-email`.
+
+Desfazer: `reversao/20261217000000_perm05_edicao_por_area.sql` (devolve os 3 gatilhos ao que a SEG-02 deixou; antes de reverter a `…000002`, reverta esta). Se as funções já foram publicadas, republique a versão anterior delas: a presidente deixa de passar pelo banco, mas as funções ainda a aceitariam.
+
+## Telas
+
+| Rota | Quem usa |
+|---|---|
+| `/quadro` | Quem tem cargo. Link "Tarefas" na Área de Membros e no Painel Admin. |
+| `/quadro/pessoas` | Admin, presidência e, na transição, admin do painel (`is_admin`). |
+| `/admin` | `is_admin` e presidente (tudo); quem tem cargo de Marketing, Acadêmico ou Administrativo (só a sua área); o cargo `admin` sozinho vê as três áreas e eixos. |
+
+As regras que a tela usa para mostrar botões e explicar recusas estão em
+`src/lib/permissoesTarefas.ts`. Elas repetem as do banco: **mudou uma função ou regra aqui,
+mude lá também**. Quem decide continua sendo o banco. O acesso aos dados fica em `src/lib/quadro.ts`.
