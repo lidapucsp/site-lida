@@ -31,6 +31,7 @@ M7=20261223000000_reu02_participantes_encaminhamentos.sql
 M8=20261224000001_tar04_redistribuicao_prazos.sql
 M9=20261224000002_mail02_envio.sql
 M10=20261226000000_auto02_certificados.sql
+M11=20261225000000_hist03_turmas.sql
 
 echo "== Supabase simulado"
 sql -f "$RAIZ/testes/00_supabase_simulado.sql"
@@ -49,6 +50,7 @@ for _ in 1 2; do
   sql -f "$RAIZ/migrations/$M8" >/dev/null
   sql -f "$RAIZ/migrations/$M9" >/dev/null
   sql -f "$RAIZ/migrations/$M10" >/dev/null
+  sql -f "$RAIZ/migrations/$M11" >/dev/null
 done
 
 echo "== Consulta de confirmação (tudo deve ser t)"
@@ -80,6 +82,11 @@ echo "== AUTO-02: consulta de confirmação (tudo deve ser t)"
 CONFIRMA10="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/auto-02-confirmar.sql")"
 echo "$CONFIRMA10"
 if echo "$CONFIRMA10" | grep -qv '| t$'; then echo "Confirmação AUTO-02 falhou"; exit 1; fi
+
+echo "== HIST-03: consulta de confirmação (tudo deve ser t; a linha 14, contas sem turma, é só aviso antes de ligar o filtro)"
+CONFIRMA11="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/hist-03-confirmar.sql")"
+echo "$CONFIRMA11"
+if echo "$CONFIRMA11" | grep -v '^14 |' | grep -qv '| t$'; then echo "Confirmação HIST-03 falhou"; exit 1; fi
 
 echo "== Sobra da versão antiga: a confirmação acusa e reaplicar resolve"
 sql -c 'create policy "Admin gerencia cargos" on public.pessoas_cargos for all to authenticated using (true)'
@@ -192,6 +199,40 @@ if [ "$RESTO10" != "0" ]; then echo "A reversão AUTO-02 deixou sobras ou tirou 
 sql -f "$RAIZ/migrations/$M10" >/dev/null
 echo "ok"
 
+echo "== HIST-03: reversão devolve a leitura aberta e tira só o que criou"
+sql -f "$RAIZ/reversao/$M11" >/dev/null
+RESTO11="$(sql -t -A <<'SQL'
+select (select count(*) from pg_class where relname in ('turmas', 'turma_membros', 'acessos_extras', 'acesso_config'))
+  + (select count(*) from information_schema.columns where table_name in ('aulas', 'materiais') and column_name = 'turma_id')
+  + (select count(*) from pg_proc where proname in ('ve_conteudo', 've_perfil', 'sugerir_vinculos', 'classificar_conteudo', 'hist_carimbo', 'gerencia_turmas'))
+  + (select 3 - count(*) from pg_policies where cmd = 'SELECT' and ((tablename in ('aulas', 'materiais') and regexp_replace(qual, '[() ]', '', 'g') = 'ativo=true') or (tablename = 'profiles' and qual = 'true')))
+SQL
+)"
+if [ "$RESTO11" != "0" ]; then echo "A reversão HIST-03 deixou sobras ou tirou demais: $RESTO11"; exit 1; fi
+sql -f "$RAIZ/migrations/$M11" >/dev/null
+sql -f "$RAIZ/reversao/$M11" >/dev/null
+echo "ok"
+
+echo "== HIST-03: a migration pega variantes de regra aberta e ABORTA se não achar nenhuma"
+sql <<'SQL'
+drop policy "Membros podem ver aulas ativas" on public.aulas;
+drop policy "Membros podem ver materiais ativos" on public.materiais;
+drop policy "Perfis visíveis para logados" on public.profiles;
+create policy "v1" on public.aulas for select to authenticated using (ativo is true);
+create policy "v2" on public.materiais for select to authenticated using (id is not null);
+create policy "v3" on public.profiles for select to authenticated using (auth.uid() is not null);
+SQL
+sql -f "$RAIZ/migrations/$M11" >/dev/null
+VARIANTES="$(sql -t -A -c "select count(*) from pg_policies where policyname in ('v1', 'v2', 'v3')")"
+if [ "$VARIANTES" != "0" ]; then echo "A migration deixou variante de regra aberta: $VARIANTES"; exit 1; fi
+sql -t -A -F ' | ' -f "$RAIZ/auditoria/hist-03-confirmar.sql" | grep -v '^14 |' | grep -qv '| t$' && { echo "Confirmação HIST-03 falhou nas variantes"; exit 1; }
+sql -f "$RAIZ/reversao/$M11" >/dev/null
+sql -c 'drop policy "Membros podem ver materiais ativos" on public.materiais'
+if sql -f "$RAIZ/migrations/$M11" >/dev/null 2>&1; then echo "A migration deveria abortar sem regra aberta em materiais"; exit 1; fi
+if [ "$(sql -t -A -c "select count(*) from pg_class where relname = 'turmas'")" != "0" ]; then echo "A migration abortada deixou tabelas"; exit 1; fi
+sql -c 'create policy "Membros podem ver materiais ativos" on public.materiais for select to authenticated using (ativo = true)'
+echo "ok"
+
 echo "== Reversão e reaplicação"
 sql -f "$RAIZ/reversao/$M10" >/dev/null
 sql -f "$RAIZ/reversao/$M9" >/dev/null
@@ -219,6 +260,7 @@ sql -f "$RAIZ/migrations/$M7" >/dev/null
 sql -f "$RAIZ/migrations/$M8" >/dev/null
 sql -f "$RAIZ/migrations/$M9" >/dev/null
 sql -f "$RAIZ/migrations/$M10" >/dev/null
+sql -f "$RAIZ/migrations/$M11" >/dev/null
 echo "ok"
 
 echo "== Regras por cargo (quadro)"
@@ -258,6 +300,12 @@ sql -c 'drop schema teste cascade' >/dev/null
 
 echo "== Regras por cargo (certificados)"
 sql -o /dev/null -f "$RAIZ/testes/50_certificados.sql"
+echo "(sem falhas)"
+echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
+sql -c 'drop schema teste cascade' >/dev/null
+
+echo "== Regras por cargo (acesso por turma, HIST-03/04)"
+sql -o /dev/null -f "$RAIZ/testes/50_hist03_turmas.sql"
 echo "(sem falhas)"
 echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
 sql -c 'drop schema teste cascade' >/dev/null

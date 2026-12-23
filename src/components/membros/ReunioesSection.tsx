@@ -6,6 +6,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { FiltroTurma } from '@/components/membros/FiltroTurma'
+import { useFiltroTurma } from '@/hooks/useFiltroTurma'
 import { Loader2, Play, Calendar, Clock, User, FileText, ExternalLink, Video } from 'lucide-react'
 import { format, parse } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -14,10 +16,11 @@ export default function ReunioesSection() {
   const [filtroEixo, setFiltroEixo] = useState<string>('todos')
   const [reuniaoAberta, setReuniaoAberta] = useState<any>(null)
   
-  const { reunioes, loading } = useReunioes({
+  const { reunioes: todos, loading } = useReunioes({
     eixoId: filtroEixo === 'todos' ? undefined : filtroEixo
   })
   const { eixos } = useEixos()
+  const { filtro: filtroTurma, setFiltro: setFiltroTurma, visiveis: reunioes, opcoes: opcoesTurma, atualId, mostrar: mostrarTurma } = useFiltroTurma(todos)
 
   if (loading) {
     return (
@@ -36,7 +39,7 @@ export default function ReunioesSection() {
           <CardDescription>Acesse todo o conteúdo das reuniões realizadas</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <label className="text-sm font-medium text-navy">Filtrar por eixo:</label>
             <Select value={filtroEixo} onValueChange={setFiltroEixo}>
               <SelectTrigger className="w-64 border-gold/30">
@@ -51,6 +54,7 @@ export default function ReunioesSection() {
                 ))}
               </SelectContent>
             </Select>
+            {mostrarTurma && <FiltroTurma filtro={filtroTurma} onChange={setFiltroTurma} opcoes={opcoesTurma} atualId={atualId} />}
           </div>
         </CardContent>
       </Card>

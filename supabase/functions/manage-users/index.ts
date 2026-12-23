@@ -11,6 +11,8 @@ interface ManageUserRequest {
   username?: string
   full_name?: string
   send_welcome_email?: boolean
+  /** HIST-03: turma em que a conta nova já nasce (opcional) */
+  turma_id?: string | null
 }
 
 async function sendWelcomeEmail(
@@ -62,7 +64,7 @@ Deno.serve(async (req) => {
     if (auth.response) return auth.response
     const { supabaseAdmin, ehAdmin, user: quemChama } = auth
 
-    const { action, target_user_id, email, password, username, full_name, send_welcome_email } = await req.json() as ManageUserRequest
+    const { action, target_user_id, email, password, username, full_name, send_welcome_email, turma_id } = await req.json() as ManageUserRequest
 
     let result
 
@@ -72,6 +74,17 @@ Deno.serve(async (req) => {
           JSON.stringify({ error: 'Missing required fields: email, password, username' }),
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         )
+      }
+
+      // HIST-03: confere a turma ANTES de criar a conta (formato e existência), para não criar e depois devolver erro
+      if (turma_id) {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(turma_id)) {
+          return jsonResponse({ error: 'turma_id inválido' }, 400)
+        }
+        const { data: turma, error: turmaError } = await supabaseAdmin.from('turmas').select('id').eq('id', turma_id).maybeSingle()
+        if (turmaError || !turma) {
+          return jsonResponse({ error: 'Turma não encontrada' }, 400)
+        }
       }
 
       // Criar usuário via Admin API
@@ -96,6 +109,19 @@ Deno.serve(async (req) => {
         throw createError
       }
 
+      // HIST-03: a conta nasce ligada à turma escolhida. Se falhar, a conta fica criada e o aviso volta na resposta
+      // (dá para ligar depois em /turmas). vinculado_por vem de quem chamou, conferido pelo token acima.
+      let turmaVinculada: boolean | null = null
+      if (turma_id) {
+        const { error: vinculoError } = await supabaseAdmin.from('turma_membros').insert({
+          turma_id,
+          pessoa_id: userData.user.id,
+          vinculado_por: quemChama.id,
+        })
+        turmaVinculada = !vinculoError
+        if (vinculoError) console.error('[manage-users] Erro ao ligar a conta à turma:', vinculoError.message)
+      }
+
       // Enviar email de boas-vindas se solicitado
       if (send_welcome_email) {
         try {
@@ -114,7 +140,9 @@ Deno.serve(async (req) => {
       result = { 
         success: true, 
         user: userData.user,
-        message: 'Usuário criado com sucesso' + (send_welcome_email ? ' e email enviado' : '')
+        turma_vinculada: turmaVinculada,
+        message: 'Usuário criado com sucesso' + (send_welcome_email ? ' e email enviado' : '') +
+          (turmaVinculada === false ? '. Atenção: não foi possível ligar a conta à turma; ligue em /turmas' : '')
       }
     } else if (action === 'delete') {
       if (!target_user_id) {
