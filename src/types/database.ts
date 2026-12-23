@@ -1630,6 +1630,36 @@ export interface Database {
         Update: Record<string, never>
         Relationships: []
       }
+      // MAIL-03: preenchimentos salvos dos modelos de e-mail (só admin e presidente)
+      modelos_email_predefinicoes: {
+        Row: {
+          id: string
+          modelo: string
+          nome: string
+          campos: Record<string, string>
+          assunto: string | null
+          criado_por: string | null
+          criado_em: string
+          atualizado_em: string
+          ultimo_uso_em: string
+        }
+        Insert: {
+          id?: string
+          modelo: string
+          nome: string
+          campos?: Record<string, string>
+          assunto?: string | null
+          criado_por?: string | null
+          ultimo_uso_em?: string
+        }
+        Update: {
+          nome?: string
+          campos?: Record<string, string>
+          assunto?: string | null
+          ultimo_uso_em?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
