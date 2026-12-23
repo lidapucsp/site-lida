@@ -10,7 +10,7 @@ vi.mock('@/lib/supabase', () => ({
     from: (tabela: string) => ({
       select: () => {
         const resposta = Promise.resolve({ data: banco[tabela] ?? [], error: null })
-        return Object.assign(resposta, { order: () => resposta })
+        return Object.assign(resposta, { order: () => resposta, eq: () => ({ order: () => resposta }) })
       },
     }),
   },
@@ -68,5 +68,28 @@ describe('tela do quadro', () => {
         p_tarefa: 't1', p_acao: 'iniciar', p_responsavel: null, p_texto: null,
       }),
     )
+  })
+
+  it('colaborador não vê "Repassar"; vê o histórico da própria tarefa', async () => {
+    banco.quadro_tarefas_historico = [
+      { id: 1, tarefa_id: 't1', autor_id: 'outra', acao: 'criar', status_novo: 'a_fazer', responsavel_id: 'eu', comentario: null, detalhes: null, created_at: '2026-12-20T12:00:00Z' },
+    ]
+    abrir()
+    fireEvent.click(await screen.findByText('Montar bibliografia'))
+    expect(await screen.findByText('criou a tarefa para Ana Teste')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Repassar/ })).not.toBeInTheDocument()
+  })
+
+  it('direção da área vê "Repassar" no cartão do time e o cartão mostra quem criou e o prazo', async () => {
+    banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'diretor', area_id: 'academico' }]
+    banco.profiles.push({ id: 'col', full_name: 'Caio Time', username: 'caio' })
+    banco.pessoas_cargos.push({ id: 'c2', pessoa_id: 'col', cargo: 'colaborador', area_id: 'academico' })
+    banco.quadro_tarefas = [linha({ responsavel_id: 'col', criador_id: 'eu', prazo: '2000-01-01', repassada_por: 'eu' })]
+    banco.quadro_tarefas_historico = []
+    abrir()
+    expect(await screen.findByText('Venceu 01/01')).toBeInTheDocument()
+    expect(screen.getByText('Repassada por Ana Teste')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Montar bibliografia'))
+    expect(await screen.findByRole('button', { name: /Repassar/ })).toBeInTheDocument()
   })
 })

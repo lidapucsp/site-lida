@@ -58,7 +58,8 @@ As tabelas de tarefas são **somente leitura** pela API. Toda mudança passa por
 |---|---|
 | `criar_tarefas` | Cria (um cartão por pessoa) ou abre um pedido. |
 | `mover_tarefa` | Única forma de mudar de coluna: iniciar, enviar para revisão, aprovar, devolver, recusar... |
-| `editar_tarefa` | Título, descrição, prazo, prioridade, responsável. |
+| `editar_tarefa` | Título, descrição, prazo, prioridade, responsável. (A tela deixou de trocar o responsável por aqui: usa `repassar_tarefa`.) |
+| `repassar_tarefa` | Passa a tarefa para outra pessoa da área, com registro no histórico (TAR-04). |
 | `arquivar_tarefa` | Tira do quadro, guardando o histórico. |
 | `restaurar_tarefa` | Traz de volta. |
 | `excluir_tarefa` | Apaga o cartão e o histórico dele. |
@@ -262,6 +263,7 @@ Quem marcou e quando são carimbados por um gatilho (o cliente não escolhe); o 
 
 Aplicar (depois de PERM-02 e SITE-07): `migrations/20261222000001_pres01_presenca.sql`, depois `auditoria/pres-01-confirmar.sql` (10 linhas `ok = true`). Desfazer: `reversao/20261222000001_pres01_presenca.sql` (apaga as presenças marcadas). Regras da tela em `src/lib/presenca.ts`: mudou lá no banco, mude aqui. Testes: `testes/30_presenca.sql`.
 
+<<<<<<< HEAD
 ## Defeitos menores da SEG-02 (SEG-04)
 
 Fórum, chat e entregas (recursos hoje desligados no site, mas o banco está ativo). Não mexe nas tabelas do sistema novo.
@@ -277,3 +279,21 @@ Fórum, chat e entregas (recursos hoje desligados no site, mas o banco está ati
 Aplicar (depois da SEG-02): `migrations/20261224000000_seg04_defeitos_menores.sql`, depois `auditoria/seg-04-confirmar.sql` (8 linhas `ok = true`). Desfazer: `reversao/20261224000000_seg04_defeitos_menores.sql` (atenção ao último passo: tira o chat do Realtime). Testes: `bash supabase/testes/rodar-seg04.sh` (PostgreSQL local; tabelas simuladas a partir do que a SEG-02 documenta, não da produção).
 
 Não mudou o schema (`src/types/database.ts` igual). O gatilho antigo do contador não está no repositório e continua no banco: não atrapalha, pois o novo roda por último e recalcula.
+=======
+## Repasse de tarefas e prazos (TAR-04)
+
+**Repassar** = trocar o responsável de uma tarefa já aprovada, deixando registrado quem fez isso.
+
+| Quem | Pode repassar? |
+|---|---|
+| Admin, presidência | Sim, para qualquer pessoa da área da tarefa (inclusive outro diretor). |
+| Direção da área da tarefa | Sim, para si ou para colaborador da própria área. Não para outro diretor. |
+| Colaborador, membro sem cargo, direção de outra área | Não (a tarefa nem aparece para quem não a vê: "não encontrada"). |
+
+Mais regras: só tarefa **a fazer, em andamento ou em revisão**, e não arquivada (pedido pendente se aprova; concluída se reabre). Quem recebe tem de ser da **área da tarefa**; tarefa da presidência (sem área) só vai para presidente. Em revisão, o repasse volta para "A fazer" (a entrega era de outra pessoa).
+
+**O que fica gravado:** em `quadro_tarefas_historico`, uma linha `acao = 'repassar'` com `autor_id` (quem repassou), `detalhes = {de, para}`, `responsavel_id` (novo), `comentario` (recado, opcional) e `created_at`. Em `quadro_tarefas`, `repassada_por` e `repassada_em` guardam só o último repasse, para o cartão mostrar sem ler o histórico. Se o responsável mudar por outro caminho (`editar_tarefa`, aprovar pedido), um gatilho limpa esses dois campos.
+
+**Tela:** o cartão mostra responsável, "Criada por" (ou "Repassada por"), e o prazo com destaque discreto: vencida e "vence hoje" em vermelho, "vence em até 3 dias" em dourado, o resto só a data. Há filtro por prazo (vencidas; vencidas e próximos 7 dias; sem prazo), ordem por prazo, o filtro por pessoa de antes, e o botão **Meus prazos** (minhas tarefas abertas vencidas ou que vencem em até 7 dias). O cartão aberto mostra o **Histórico** em linha do tempo. Regras da tela: `src/lib/permissoesTarefas.ts` (`candidatosAoRepasse`, espelho de `motivo_sem_repasse`) e `src/lib/prazos.ts`. Mudou no banco, mude lá.
+
+**Aplicar** (depois da TAR-02): `migrations/20261224000001_tar04_redistribuicao_prazos.sql`, depois `auditoria/tar-04-confirmar.sql` (5 linhas `ok = true`). Só acrescenta: duas colunas, um gatilho e duas funções; nada existente muda. Desfazer: `reversao/20261224000001_tar04_redistribuicao_prazos.sql` (os registros `repassar` já gravados ficam no histórico). Testes: `testes/40_repasse_tarefas.sql` (inclui colaborador repassando, pessoa de outra área e membro sem cargo).

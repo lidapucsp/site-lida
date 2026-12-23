@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Archive, Plus, UserCog } from 'lucide-react'
+import { Archive, CalendarClock, Plus, UserCog } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
@@ -31,6 +31,7 @@ import {
   type Tarefa,
 } from '@/lib/permissoesTarefas'
 import { criarTarefas, moverTarefa, podeGerenciarCargos, type DadosDaTarefa } from '@/lib/quadro'
+import { meusPrazosProximos, ordenar, passaNoPrazo, type FiltroDePrazo, type OrdemDoQuadro } from '@/lib/prazos'
 import { useAuth } from '@/hooks/useAuth'
 import { useQuadro, type Executar } from '@/hooks/useQuadro'
 import { cn } from '@/lib/utils'
@@ -105,6 +106,9 @@ function Painel({ usuario, pessoas, tarefas, executar, ocupado }: PainelProps) {
   const [filtro, setFiltro] = useState<Filtro>(() => filtroInicial(usuario))
   const [soEsperando, setSoEsperando] = useState(false)
   const [verArquivadas, setVerArquivadas] = useState(false)
+  const [soPrazos, setSoPrazos] = useState(false)
+  const [prazo, setPrazo] = useState<FiltroDePrazo>('todos')
+  const [ordem, setOrdem] = useState<OrdemDoQuadro>('recentes')
   const [colunaAtiva, setColunaAtiva] = useState<ColunaId>('a_fazer')
   const [abertaId, setAbertaId] = useState<string | null>(null)
   const [criando, setCriando] = useState(false)
@@ -123,12 +127,21 @@ function Painel({ usuario, pessoas, tarefas, executar, ocupado }: PainelProps) {
 
   const esperando = esperandoPor(usuario, tarefas, pessoas)
   const mostrandoEsperando = soEsperando && esperando.length > 0
+  // O que a pessoa mesma precisa entregar logo: vale para qualquer cargo, independe do filtro.
+  const meusPrazos = meusPrazosProximos(usuario.id, tarefasDoQuadro(usuario, tarefas, { tipo: 'minhas' }, pessoas))
+  const mostrandoPrazos = soPrazos && meusPrazos.length > 0
   const arquivadas = tarefasDoQuadro(usuario, tarefas, filtro, pessoas, { arquivadas: true })
-  const visiveis = mostrandoEsperando
+  const base = mostrandoEsperando
     ? esperando
-    : verArquivadas
-      ? arquivadas
-      : tarefasDoQuadro(usuario, tarefas, filtro, pessoas)
+    : mostrandoPrazos
+      ? meusPrazos
+      : verArquivadas
+        ? arquivadas
+        : tarefasDoQuadro(usuario, tarefas, filtro, pessoas)
+  const visiveis = ordenar(
+    base.filter((t) => passaNoPrazo(t, prazo)),
+    mostrandoPrazos ? 'prazo' : ordem,
+  )
   const colunas = COLUNAS.filter((c) => c.id !== 'pendente' || veColunaPendentes(usuario))
   const daColuna = (id: ColunaId) => visiveis.filter((t) => colunaDe(t) === id)
   const aberta = tarefas.find((t) => t.id === abertaId)
@@ -141,6 +154,17 @@ function Painel({ usuario, pessoas, tarefas, executar, ocupado }: PainelProps) {
     }
     setSoEsperando(!mostrandoEsperando)
     setVerArquivadas(false)
+    setSoPrazos(false)
+  }
+
+  const alternarPrazos = () => {
+    if (!mostrandoPrazos) {
+      const primeira = colunas.find((c) => meusPrazos.some((t) => colunaDe(t) === c.id))
+      if (primeira) setColunaAtiva(primeira.id)
+    }
+    setSoPrazos(!mostrandoPrazos)
+    setSoEsperando(false)
+    setVerArquivadas(false)
   }
 
   const alternarArquivadas = () => {
@@ -149,6 +173,7 @@ function Painel({ usuario, pessoas, tarefas, executar, ocupado }: PainelProps) {
       if (primeira) setColunaAtiva(primeira.id)
     }
     setVerArquivadas(!verArquivadas)
+    setSoPrazos(false)
   }
 
   const criar = async (destino: Destino, dadosNovos: DadosDaTarefa, pedirAprovacao: boolean) => {
@@ -160,6 +185,8 @@ function Painel({ usuario, pessoas, tarefas, executar, ocupado }: PainelProps) {
     setCriando(false)
     setSoEsperando(false)
     setVerArquivadas(false)
+    setSoPrazos(false)
+    setPrazo('todos')
     setColunaAtiva(colunaDe(novas[0]))
     const foraDoFiltro = tarefasDoQuadro(usuario, novas, filtro, pessoas).length < novas.length
     const confirmacao =
@@ -196,6 +223,8 @@ function Painel({ usuario, pessoas, tarefas, executar, ocupado }: PainelProps) {
         <div className="flex flex-wrap items-center gap-2">
           {mostrandoEsperando ? (
             <p className="text-sm font-semibold text-navy">Mostrando só o que depende de você.</p>
+          ) : mostrandoPrazos ? (
+            <p className="text-sm font-semibold text-navy">Suas tarefas vencidas ou que vencem em até 7 dias.</p>
           ) : (
             <Filtros usuario={usuario} pessoas={pessoas} filtro={filtro} onMudar={setFiltro} />
           )}
@@ -212,7 +241,21 @@ function Painel({ usuario, pessoas, tarefas, executar, ocupado }: PainelProps) {
               {mostrandoEsperando ? 'Voltar ao quadro' : `Esperando você: ${esperando.length}`}
             </button>
           )}
-          {(verArquivadas || arquivadas.length > 0) && !mostrandoEsperando && (
+          {meusPrazos.length > 0 && !mostrandoEsperando && (
+            <button
+              type="button"
+              onClick={alternarPrazos}
+              aria-pressed={mostrandoPrazos}
+              className={cn(
+                'flex h-10 items-center gap-2 rounded-full border border-navy/20 px-4 text-sm font-semibold transition',
+                mostrandoPrazos ? 'bg-navy text-cream' : 'bg-white text-navy hover:bg-navy/5',
+              )}
+            >
+              <CalendarClock className="h-4 w-4" />
+              {mostrandoPrazos ? 'Voltar ao quadro' : `Meus prazos: ${meusPrazos.length}`}
+            </button>
+          )}
+          {(verArquivadas || arquivadas.length > 0) && !mostrandoEsperando && !mostrandoPrazos && (
             <button
               type="button"
               onClick={alternarArquivadas}
@@ -231,6 +274,29 @@ function Painel({ usuario, pessoas, tarefas, executar, ocupado }: PainelProps) {
               <Plus /> Nova tarefa
             </Button>
           )}
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Select value={prazo} onValueChange={(v) => setPrazo(v as FiltroDePrazo)}>
+            <SelectTrigger aria-label="Filtrar por prazo" className="h-9 w-[calc(50%-0.25rem)] bg-white text-sm sm:w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Qualquer prazo</SelectItem>
+              <SelectItem value="vencidas">Vencidas</SelectItem>
+              <SelectItem value="semana">Vencidas e próximos 7 dias</SelectItem>
+              <SelectItem value="sem_prazo">Sem prazo</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={ordem} onValueChange={(v) => setOrdem(v as OrdemDoQuadro)} disabled={mostrandoPrazos}>
+            <SelectTrigger aria-label="Ordenar cartões" className="h-9 w-[calc(50%-0.25rem)] bg-white text-sm sm:w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="recentes">Mais recentes</SelectItem>
+              <SelectItem value="prazo">Prazo mais próximo</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         {/* No celular: uma coluna por vez */}
@@ -282,6 +348,8 @@ function Painel({ usuario, pessoas, tarefas, executar, ocupado }: PainelProps) {
                       key={t.id}
                       tarefa={t}
                       responsavel={pessoas.find((p) => p.id === t.responsavelId)}
+                      criador={pessoas.find((p) => p.id === t.criadorId)}
+                      repassou={pessoas.find((p) => p.id === t.repassadaPorId)}
                       esperaPorMim={esperando.some((e) => e.id === t.id)}
                       onAbrir={() => setAbertaId(t.id)}
                       onArrastar={() => setArrastandoId(t.id)}

@@ -47,6 +47,8 @@ export function paraTarefa(linha: LinhaTarefa): Tarefa {
     motivoRecusa: linha.motivo_recusa ?? undefined,
     comentarioRevisao: linha.comentario_revisao ?? undefined,
     arquivada: linha.arquivada_em !== null,
+    repassadaPorId: linha.repassada_por,
+    repassadaEm: linha.repassada_em,
   }
 }
 
@@ -94,6 +96,52 @@ export async function carregarPessoas(): Promise<{ pessoas: Pessoa[]; cargos: Ca
 export async function carregarTarefas(): Promise<Tarefa[]> {
   const linhas = conferir(await supabase.from('quadro_tarefas').select('*').order('created_at', { ascending: false }))
   return linhas.map(paraTarefa)
+}
+
+export type EventoDoHistorico = Tabelas['quadro_tarefas_historico']['Row']
+
+/** Linha do tempo de uma tarefa, do mais antigo para o mais novo. O banco só mostra as tarefas visíveis. */
+export async function carregarHistorico(tarefaId: string): Promise<EventoDoHistorico[]> {
+  return conferir(
+    await supabase.from('quadro_tarefas_historico').select('*').eq('tarefa_id', tarefaId).order('id', { ascending: true }),
+  )
+}
+
+const ACOES_DO_HISTORICO: Record<string, string> = {
+  criar: 'criou a tarefa',
+  pedir: 'fez o pedido',
+  aprovar_pedido: 'aprovou o pedido',
+  recusar_pedido: 'recusou o pedido',
+  reenviar: 'enviou o pedido de novo',
+  iniciar: 'começou a tarefa',
+  voltar_a_fazer: 'voltou a tarefa para A fazer',
+  finalizar: 'finalizou a tarefa',
+  aprovar_entrega: 'aprovou a entrega',
+  devolver: 'devolveu para ajustes',
+  reabrir: 'reabriu a tarefa',
+  arquivar: 'arquivou a tarefa',
+  restaurar: 'restaurou a tarefa',
+}
+
+/** Frase da linha do tempo, sem o nome de quem fez (a tela mostra à parte). */
+export function frasesDoHistorico(e: EventoDoHistorico, nome: (id: string | null) => string): string {
+  const detalhes = (e.detalhes ?? {}) as Record<string, unknown>
+  switch (e.acao) {
+    case 'repassar':
+      return `repassou de ${nome((detalhes.de as string) ?? null)} para ${nome((detalhes.para as string) ?? e.responsavel_id)}`
+    case 'editar': {
+      const antes = (detalhes.responsavel_id as string | null | undefined) ?? null
+      return antes !== e.responsavel_id
+        ? `editou a tarefa e trocou o responsável de ${nome(antes)} para ${nome(e.responsavel_id)}`
+        : 'editou a tarefa'
+    }
+    case 'criar':
+      return e.responsavel_id ? `criou a tarefa para ${nome(e.responsavel_id)}` : ACOES_DO_HISTORICO.criar
+    case 'aprovar_pedido':
+      return e.responsavel_id ? `aprovou o pedido; responsável: ${nome(e.responsavel_id)}` : ACOES_DO_HISTORICO.aprovar_pedido
+    default:
+      return ACOES_DO_HISTORICO[e.acao] ?? e.acao
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -151,6 +199,17 @@ export async function editarTarefa(
       p_prazo: campos.prazo,
       p_prioridade: campos.prioridade,
       p_responsavel: campos.responsavelId,
+    }),
+  )
+}
+
+/** Só direção da área, presidência e admin. O banco registra quem repassou, de quem e para quem. */
+export async function repassarTarefa(id: string, responsavelId: string, comentario?: string): Promise<void> {
+  conferir(
+    await supabase.rpc('repassar_tarefa', {
+      p_tarefa: id,
+      p_responsavel: responsavelId,
+      p_comentario: comentario?.trim() || null,
     }),
   )
 }

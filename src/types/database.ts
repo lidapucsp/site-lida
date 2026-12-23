@@ -1433,6 +1433,8 @@ export interface Database {
           concluida_em: string | null
           arquivada_em: string | null
           arquivada_por: string | null
+          repassada_por: string | null // TAR-04: quem fez o último repasse
+          repassada_em: string | null
           created_at: string
           updated_at: string
         }
@@ -1509,6 +1511,11 @@ export interface Database {
           p_prioridade: PrioridadeTarefa
           p_responsavel?: string | null
         }
+        Returns: Database['public']['Tables']['quadro_tarefas']['Row']
+      }
+      // TAR-04: direção da área, presidência e admin passam a tarefa para outra pessoa da área
+      repassar_tarefa: {
+        Args: { p_tarefa: string; p_responsavel: string; p_comentario?: string | null }
         Returns: Database['public']['Tables']['quadro_tarefas']['Row']
       }
       arquivar_tarefa: {
