@@ -38,3 +38,5 @@ lida-????-??-??*-contagens.txt
 /scripts/backup/**/*.sql
 Backups-LIDA/
 backups/
+/dump*.sql
+/backup*.sql

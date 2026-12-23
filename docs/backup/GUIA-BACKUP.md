@@ -27,7 +27,7 @@ Para quem é iniciante em banco de dados. Tempo: cerca de 10 minutos por backup,
 O script gera 3 arquivos por backup:
 
 - `lida-AAAA-MM-DD.sql`: esquema + dados (backup completo; é o que o teste de restauração usa).
-- `lida-AAAA-MM-DD-dados.sql`: só os dados (para recolocar num projeto Supabase **novo** em que as migrations já foram aplicadas).
+- `lida-AAAA-MM-DD-dados.sql`: só os dados (para recolocar num projeto Supabase **novo** em que as migrations já foram aplicadas). Ficam de fora dele as tabelas de controle que todo projeto novo já traz preenchidas (`auth.schema_migrations`, `storage.migrations`, `supabase_migrations.*`); sem isso a restauração falharia por chave duplicada.
 - `lida-AAAA-MM-DD-contagens.txt`: quantas linhas cada tabela tinha na hora do backup (só números). O teste de restauração compara com isso.
 
 ### 1.1 Arquivos do Storage
@@ -183,13 +183,13 @@ Passos 1 a 3 acima (não precisa compactar). Só rode o SQL depois de ver "Confe
    & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h HOST-DO-PROJETO-NOVO -p 5432 -U postgres.REF-NOVO -d postgres --single-transaction -v ON_ERROR_STOP=1 -f "C:\Users\SEU-USUARIO\Backups-LIDA\lida-AAAA-MM-DD-dados.sql"
    Remove-Item Env:\PGOPTIONS
    ```
-   (`session_replication_role=replica` evita que as chaves estrangeiras reclamem pela ordem das tabelas.) Digite a senha quando pedir.
+   Se aparecer erro de chave duplicada em outra tabela, essa tabela já veio preenchida no projeto novo: gere o dump de novo sem ela (`--exclude-table-data`) ou apague as linhas dela no projeto novo antes. (`session_replication_role=replica` evita que as chaves estrangeiras reclamem pela ordem das tabelas.) Digite a senha quando pedir.
 4. Reconfigure: segredos das Edge Functions, `functions deploy`, e as variáveis `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` na Vercel (a seção 1.2 lista tudo).
 5. Reenvie os arquivos do Storage (se houver).
 6. Teste login, área de membros e admin. As contas voltam, mas confirme que as senhas funcionam; se não, peça redefinição.
 7. Se o plano for Pro, a documentação do Supabase também permite restaurar o backup diário **pelo painel** (Database > Backups): é o caminho mais simples, nesse caso.
 
-> **Aviso honesto:** o teste de restauração deste guia roda num PostgreSQL local. A restauração para um **projeto Supabase novo** (passo B) segue a documentação, mas **não foi ensaiada contra o Supabase**. Ensaie uma vez com um projeto Free descartável, num dia calmo, antes de precisar.
+> **Aviso honesto:** o teste de restauração deste guia roda num PostgreSQL local, e o `-dados.sql` foi recolocado em um banco local com o esquema vazio. A restauração para um **projeto Supabase novo** (passo B) segue a documentação, mas **NÃO foi ensaiada contra o Supabase**. **Ensaie uma vez num projeto Free descartável**, num dia calmo, antes de precisar.
 
 **C. Conta do Supabase perdida ou projeto removido**: os backups no Drive e os segredos no gerenciador de senhas são o que salva. Sem eles não há como recuperar (a exclusão do projeto apaga também os backups do Supabase).
 
@@ -206,9 +206,15 @@ Passos 1 a 3 acima (não precisa compactar). Só rode o SQL depois de ver "Confe
 
 ---
 
-## 7. O que o script faz e não faz
+## 7. Cuidados com os dados pessoais
 
-- Pede a senha na hora (digitação escondida), usa só durante o `pg_dump` e apaga da memória do processo ao final. **Não existe senha em nenhum arquivo.**
+- O backup contém dados pessoais: e-mails, contas, atas, presenças e **os termos assinados** (presença/consentimento). Trate o arquivo inteiro como dado pessoal.
+- A pasta do Drive deve ser **restrita** (só quem precisa), sem link público, e o arquivo vai **compactado com senha**.
+- **Não renomeie** os arquivos de backup (`lida-AAAA-MM-DD...`): o `.gitignore` e o teste de restauração reconhecem esse nome. Não salve cópias soltas como `dump.sql` ou `backup.sql` dentro do repositório (esses nomes também estão bloqueados no `.gitignore`, mas o certo é guardar fora dele).
+
+## 8. O que o script faz e não faz
+
+- Pede a senha na hora (digitação escondida), usa só durante o `pg_dump` e remove a variável de ambiente que a guarda ao final. **Não existe senha em nenhum arquivo.**
 - Recusa gravar dentro do repositório.
 - Confere que cada arquivo não está vazio e termina com a marca de dump completo (detecta backup cortado no meio).
 - Não altera nada no Supabase: só **lê**.

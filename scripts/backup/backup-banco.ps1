@@ -51,9 +51,29 @@ $psql   = Achar-Ferramenta 'psql'
 Write-Host "Ferramenta: $(& $pgDump --version)"
 
 # --- a pasta de saida nunca pode ficar dentro do repositorio (dados pessoais!) ---
-$raizRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$saidaCompleta = [System.IO.Path]::GetFullPath($PastaSaida)
-if ($saidaCompleta.TrimEnd('\') -eq $raizRepo.TrimEnd('\') -or $saidaCompleta.StartsWith($raizRepo.TrimEnd('\') + '\')) {
+# Resolve o caminho real (cobre "..", atalhos/junctions e maiusculas/minusculas). Se a pasta ainda
+# nao existe, resolve pelo primeiro ancestral que existe e junta o resto.
+function Resolver-Caminho([string]$caminho) {
+    $completo = [System.IO.Path]::GetFullPath($caminho).TrimEnd('\')
+    $resto = @()
+    $atual = $completo
+    while ($atual -and -not (Test-Path -LiteralPath $atual)) {
+        $resto = @((Split-Path $atual -Leaf)) + $resto
+        $atual = Split-Path $atual -Parent
+    }
+    if (-not $atual) { return $completo }
+    $item = Get-Item -LiteralPath $atual -Force
+    $real = $item.FullName
+    try {
+        $alvo = $item.ResolveLinkTarget($true)   # .NET 6+ (PowerShell 7); no 5.1 nao existe
+        if ($alvo) { $real = $alvo.FullName }
+    } catch { }
+    foreach ($r in $resto) { $real = Join-Path $real $r }
+    return $real.TrimEnd('\')
+}
+$raizRepo = Resolver-Caminho (Join-Path $PSScriptRoot '..\..')
+$saidaCompleta = Resolver-Caminho $PastaSaida
+if ($saidaCompleta -ieq $raizRepo -or $saidaCompleta.StartsWith($raizRepo + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "A pasta de saida ($saidaCompleta) esta dentro do repositorio. Escolha outra, fora dele."
 }
 New-Item -ItemType Directory -Force -Path $saidaCompleta | Out-Null
@@ -88,7 +108,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "pg_dump falhou (codigo $LASTEXITCODE). Confira servidor, usuario, senha e a versao do pg_dump." }
 
     Write-Host "2/3 So dados -> $arqDados"
-    & $pgDump @comum '--data-only' '--file' $arqDados
+    # tabelas de controle que um projeto Supabase novo ja traz preenchidas ficam de fora (evita chave duplicada)
+    $semControle = @('--exclude-table-data=auth.schema_migrations', '--exclude-table-data=storage.migrations', '--exclude-table-data=supabase_migrations.*')
+    & $pgDump @comum '--data-only' @semControle '--file' $arqDados
     if ($LASTEXITCODE -ne 0) { throw "pg_dump (dados) falhou (codigo $LASTEXITCODE)." }
 
     Write-Host "3/3 Contagem de linhas por tabela -> $arqContagem"
