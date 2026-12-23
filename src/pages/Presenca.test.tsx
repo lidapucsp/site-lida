@@ -68,8 +68,8 @@ beforeEach(() => {
         nome === 'presenca_turmas'
           ? [{ id: 't1', titulo: 'Turma 2026.2', periodo: '2026.2', total: 2 }]
           : [
-              { aprovado_id: 'a1', nome: 'Ana Teste', ordem: 1, termo_assinado: false },
-              { aprovado_id: 'a2', nome: 'Bia Teste', ordem: 2, termo_assinado: false },
+              { aprovado_id: 'a1', nome: 'Ana Teste', ordem: 1, termo_assinado: false, link_termo: 'https://drive.google.com/x' },
+              { aprovado_id: 'a2', nome: 'Bia Teste', ordem: 2, termo_assinado: false, link_termo: null },
             ],
     }),
   )
@@ -120,5 +120,31 @@ describe('tela de presença', () => {
     abrir()
     expect(await screen.findByText('Acesso restrito')).toBeInTheDocument()
     expect(screen.queryByText('Ana Teste')).not.toBeInTheDocument()
+  })
+
+  it('tom: explica que presença não é obrigatória e não usa vermelho nem alerta', async () => {
+    const { container } = abrir()
+    expect(await screen.findByText(/não é obrigatória em todos os encontros/)).toBeInTheDocument()
+    expect(container.innerHTML).not.toMatch(/red-|text-destructive|abaixo de/)
+  })
+
+  it('link do termo: recusa o que não é http(s) e grava o válido', async () => {
+    abrir()
+    await screen.findByText('Ana Teste')
+    fireEvent.click(screen.getByLabelText('Link do termo de Bia Teste'))
+    fireEvent.change(await screen.findByPlaceholderText('https://drive.google.com/...'), { target: { value: 'javascript:alert(1)' } })
+    fireEvent.click(screen.getByText('Salvar'))
+    expect(await screen.findByText(/comece com http/)).toBeInTheDocument()
+    expect(gravacoes.filter((g) => g.tabela === 'presenca_termos')).toHaveLength(0)
+    fireEvent.change(screen.getByPlaceholderText('https://drive.google.com/...'), { target: { value: 'https://drive.google.com/ok' } })
+    fireEvent.click(screen.getByText('Salvar'))
+    await waitFor(() => expect(gravacoes).toContainEqual({ tabela: 'presenca_termos', op: 'update', dados: { link_termo: 'https://drive.google.com/ok' } }))
+  })
+
+  it('quem só vê: o link é um atalho, sem editar', async () => {
+    banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'colaborador', area_id: 'marketing' }]
+    abrir()
+    expect(await screen.findByLabelText('Abrir o termo de Ana Teste')).toHaveAttribute('href', 'https://drive.google.com/x')
+    expect(screen.queryByLabelText('Link do termo de Ana Teste')).not.toBeInTheDocument()
   })
 })

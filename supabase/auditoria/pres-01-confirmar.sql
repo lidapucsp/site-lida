@@ -49,8 +49,12 @@ select * from (
        and tgname in ('presencas_valida', 'presenca_termos_valida', 'presencas_carimbo'))
     and to_regprocedure('public.presenca_valida()') is not null
   union all
-  select 9, 'o logado só atualiza a coluna assinado do termo (a chave não muda)',
-    (select array_agg(column_name::text) = array['assinado']
+  select 9, 'o logado só atualiza assinado e o link do termo (a chave não muda)',
+    (select array_agg(column_name::text order by column_name) = array['assinado', 'link_termo']
      from information_schema.column_privileges
      where table_name = 'presenca_termos' and grantee = 'authenticated' and privilege_type = 'UPDATE')
+  union all
+  select 10, 'link do termo: só http(s) (constraint no banco)',
+    exists (select 1 from pg_constraint where conname = 'presenca_termos_link_http'
+            and conrelid = 'public.presenca_termos'::regclass and pg_get_constraintdef(oid) like '%https?%')
 ) t order by ordem;

@@ -5,16 +5,74 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Download, Search } from 'lucide-react'
+import { Download, FileSpreadsheet, Link2, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAuth } from '@/hooks/useAuth'
 import { useCargos } from '@/hooks/useCargos'
 import { usePresencaDaTurma, useTurmas } from '@/hooks/usePresenca'
-import { chave, fimPadrao, inicioPadrao, montarCsv, normalizar, percentual, podeMarcarPresenca, podeVerPresenca } from '@/lib/presenca'
+import { chave, fimPadrao, inicioPadrao, montarCsv, montarXlsx, normalizar, validarLink, percentual, podeMarcarPresenca, podeVerPresenca } from '@/lib/presenca'
 import { Aviso, Carregando } from './quadro/Aviso'
 import { CabecalhoInterno } from './quadro/CabecalhoInterno'
+
+/** Link do documento do termo: ícone clicável se houver; quem marca presença também edita. */
+function LinkDoTermo({ link, nome, pode, onSalvar }: { link: string | null; nome: string; pode: boolean; onSalvar: (v: string | null) => Promise<void> }) {
+  const [aberto, setAberto] = useState(false)
+  const [texto, setTexto] = useState('')
+  const [invalido, setInvalido] = useState(false)
+  const salvar = async () => {
+    const r = validarLink(texto)
+    if (!r.ok) return setInvalido(true)
+    await onSalvar(r.valor)
+    setAberto(false)
+  }
+  if (!pode) {
+    return link ? (
+      <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 w-8 items-center justify-center text-gold-dark" aria-label={`Abrir o termo de ${nome}`}>
+        <Link2 className="h-4 w-4" />
+      </a>
+    ) : null
+  }
+  return (
+    <Popover
+      open={aberto}
+      onOpenChange={(v) => {
+        setAberto(v)
+        if (v) {
+          setTexto(link ?? '')
+          setInvalido(false)
+        }
+      }}
+    >
+      <PopoverTrigger asChild>
+        <button type="button" className={`inline-flex h-8 w-8 items-center justify-center rounded ${link ? 'text-gold-dark' : 'text-navy-light/50'} hover:bg-gold/10`} aria-label={`Link do termo de ${nome}`}>
+          <Link2 className="h-4 w-4" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-72 space-y-2 p-3">
+        <label className="text-xs font-medium text-navy-light">
+          Link do termo (opcional)
+          <Input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="https://drive.google.com/..." inputMode="url" className="mt-1" />
+        </label>
+        {invalido && <p className="text-xs text-navy-light">Use um endereço que comece com http:// ou https://, sem espaços.</p>}
+        <div className="flex items-center justify-between gap-2">
+          {link ? (
+            <a href={link} target="_blank" rel="noopener noreferrer" className="text-xs text-gold-dark underline">
+              Abrir
+            </a>
+          ) : (
+            <span />
+          )}
+          <Button size="sm" onClick={() => void salvar()}>
+            Salvar
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 const dataCurta = (iso: string) => iso.slice(0, 10).split('-').reverse().slice(0, 2).join('/')
 
@@ -36,7 +94,7 @@ export default function Presenca() {
   const fim = fimPadrao(turma?.periodo)
   const [busca, setBusca] = useState('')
 
-  const { alunos, encontros, marcadas, loading, error, alternar, alternarTermo, refetch } = usePresencaDaTurma(
+  const { alunos, encontros, marcadas, loading, error, alternar, alternarTermo, gravarTermo, refetch } = usePresencaDaTurma(
     pode ? turma?.id : undefined,
     inicio,
     fim,
@@ -53,14 +111,21 @@ export default function Presenca() {
 
   const aviso = (msg: string | null) => msg && toast.error(msg)
 
-  const exportar = () => {
-    const blob = new Blob([montarCsv(alunos, encontros, marcadas)], { type: 'text/csv;charset=utf-8' })
+  const baixar = (blob: Blob, extensao: string) => {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `presenca-${(turma?.periodo || 'turma').replace(/[^\w.-]+/g, '-')}.csv`
+    a.download = `presenca-${(turma?.periodo || 'turma').replace(/[^\w.-]+/g, '-')}.${extensao}`
     a.click()
     URL.revokeObjectURL(a.href)
   }
+  const exportarCsv = () => baixar(new Blob([montarCsv(alunos, encontros, marcadas)], { type: 'text/csv;charset=utf-8' }), 'csv')
+  const exportarExcel = () =>
+    montarXlsx(alunos, encontros, marcadas, `Presença ${turma?.periodo ?? ''}`.trim())
+      .then((blob) => baixar(blob, 'xlsx'))
+      .catch((e) => {
+        console.error('[PRESENCA] Erro ao gerar o Excel:', e)
+        toast.error('Não foi possível gerar o Excel. Tente o CSV.')
+      })
 
   const totalPorAluno = (id: string) => encontros.filter((e) => marcadas.has(chave(id, e.id))).length
   const totalPorEncontro = (id: string) => alunos.filter((a) => marcadas.has(chave(a.aprovado_id, id))).length
@@ -72,9 +137,14 @@ export default function Presenca() {
         subtitulo={marca ? 'Toque na caixa para marcar; salva na hora.' : 'Só visualização: marcam o Administrativo, o Acadêmico, a presidência e o admin.'}
       >
         {turma && encontros.length > 0 && (
-          <Button size="sm" variant="ghost" className="text-cream hover:bg-white/10 hover:text-cream" onClick={exportar}>
-            <Download /> Exportar CSV
-          </Button>
+          <div className="flex gap-1">
+            <Button size="sm" variant="ghost" className="text-cream hover:bg-white/10 hover:text-cream" onClick={exportarCsv}>
+              <Download /> CSV
+            </Button>
+            <Button size="sm" variant="ghost" className="text-cream hover:bg-white/10 hover:text-cream" onClick={() => void exportarExcel()}>
+              <FileSpreadsheet /> Excel
+            </Button>
+          </div>
         )}
       </CabecalhoInterno>
 
@@ -91,6 +161,9 @@ export default function Presenca() {
           <Aviso titulo="Nenhuma turma" texto="Ainda não há aprovados cadastrados no processo seletivo." />
         ) : (
           <>
+            <p className="mb-3 text-xs text-navy-light">
+              A presença não é obrigatória em todos os encontros: há quem participe só pelo online. Os percentuais servem de controle, não de cobrança.
+            </p>
             <div className="mb-3 flex flex-wrap items-end gap-3">
               <label className="text-xs font-medium text-navy-light">
                 Turma
@@ -199,11 +272,12 @@ export default function Presenca() {
                               </label>
                             </td>
                           ))}
+                          {/* AUTO-02 (depois): botão "gerar certificado" por pessoa e por aula, a partir das linhas de `presencas`. */}
                           <td className="whitespace-nowrap px-3 text-center text-xs font-medium text-navy">
                             {n}/{encontros.length} · {percentual(n, encontros.length)}%
                           </td>
-                          <td className="text-center">
-                            <label className="flex h-11 items-center justify-center">
+                          <td className="whitespace-nowrap text-center">
+                            <div className="flex h-11 items-center justify-center gap-1">
                               <input
                                 type="checkbox"
                                 className="h-6 w-6 accent-gold-dark disabled:opacity-60"
@@ -212,7 +286,13 @@ export default function Presenca() {
                                 onChange={() => void alternarTermo(a.aprovado_id).then(aviso)}
                                 aria-label={`Termo assinado: ${a.nome}`}
                               />
-                            </label>
+                              <LinkDoTermo
+                                link={a.link_termo}
+                                nome={a.nome}
+                                pode={marca}
+                                onSalvar={async (v) => void aviso(await gravarTermo(a.aprovado_id, { link_termo: v }))}
+                              />
+                            </div>
                           </td>
                         </tr>
                       )

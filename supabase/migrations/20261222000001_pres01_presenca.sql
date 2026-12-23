@@ -77,14 +77,21 @@ create index if not exists presencas_calendario_idx on public.presencas (calenda
 create table if not exists public.presenca_termos (
   aprovado_id uuid primary key references public.processo_seletivo_aprovados (id) on delete cascade,
   assinado boolean not null default false,
+  link_termo text,
   marcado_por uuid references auth.users (id) on delete set null,
   marcado_em timestamptz not null default now()
 );
 
+-- link opcional do documento (Drive etc.): só http(s), sem espaços, até 500 caracteres
+alter table public.presenca_termos add column if not exists link_termo text;
+alter table public.presenca_termos drop constraint if exists presenca_termos_link_http;
+alter table public.presenca_termos add constraint presenca_termos_link_http
+  check (link_termo is null or (length(link_termo) <= 500 and link_termo ~* '^https?://[^[:space:]]+$'));
+
 comment on table public.presencas is
   'Presença nas aulas e oficinas (calendario). Uma linha = presente. Só chaves; sem dados pessoais.';
 comment on table public.presenca_termos is
-  'Termo assinado (sim/não) por aprovado. Só chaves; sem dados pessoais.';
+  'Termo assinado (sim/não) e link opcional do documento, por aprovado. Sem dados pessoais.';
 
 -- quem marcou e quando são sempre os verdadeiros, mesmo que o cliente mande outros
 create or replace function public.presenca_carimbo()
@@ -161,7 +168,7 @@ revoke all on public.presencas, public.presenca_termos from anon, authenticated;
 grant select, delete on public.presencas to authenticated;
 grant insert (aprovado_id, calendario_id) on public.presencas to authenticated;
 grant select on public.presenca_termos to authenticated;
-grant insert (aprovado_id, assinado), update (assinado) on public.presenca_termos to authenticated;
+grant insert (aprovado_id, assinado, link_termo), update (assinado, link_termo) on public.presenca_termos to authenticated;
 
 drop policy if exists "Presença: ver" on public.presencas;
 create policy "Presença: ver" on public.presencas for select to authenticated
@@ -204,15 +211,16 @@ begin
     order by p.created_at desc nulls last, p.titulo;
 end $$;
 
-create or replace function public.presenca_alunos(p_processo uuid)
-returns table (aprovado_id uuid, nome text, ordem integer, termo_assinado boolean)
+drop function if exists public.presenca_alunos(uuid);
+create function public.presenca_alunos(p_processo uuid)
+returns table (aprovado_id uuid, nome text, ordem integer, termo_assinado boolean, link_termo text)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
   if not lida_interno.pode_ver_presenca() then
     raise exception 'Sem permissão para ver a presença' using errcode = '42501';
   end if;
   return query
-    select a.id, a.nome::text, a.ordem::integer, coalesce(t.assinado, false)
+    select a.id, a.nome::text, a.ordem::integer, coalesce(t.assinado, false), t.link_termo
     from public.processo_seletivo_aprovados a
     left join public.presenca_termos t on t.aprovado_id = a.id
     where a.processo_id = p_processo
