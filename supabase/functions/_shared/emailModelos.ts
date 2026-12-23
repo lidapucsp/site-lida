@@ -4,7 +4,8 @@
 // Regra de ouro: TODO valor vindo de formulário passa por escapeHtml (ou por validarUrl) antes de entrar no HTML.
 import { escapeHtml, umaLinha } from './html.ts'
 
-export type TipoCampo = 'texto' | 'longo' | 'url' | 'opcoes'
+// MAIL-03: 'imagem' = endereço https de uma imagem (foto); 'lista' = itens de uma linha cada, guardados separados por \n
+export type TipoCampo = 'texto' | 'longo' | 'url' | 'opcoes' | 'imagem' | 'lista'
 
 export interface CampoDef {
   chave: string
@@ -13,6 +14,10 @@ export interface CampoDef {
   obrigatorio?: boolean
   opcoes?: string[]
   dica?: string
+  /** texto/longo: máximo de caracteres (padrão LIMITE_TEXTO/LIMITE_LONGO); lista: máximo de itens (padrão 10) */
+  max?: number
+  /** Título do bloco no formulário (campos seguidos com o mesmo grupo aparecem juntos) */
+  grupo?: string
 }
 
 export type Campos = Record<string, string>
@@ -27,6 +32,10 @@ export interface Conteudo {
   botao?: { texto: string; url: string }
   destaque?: string
   lista?: { titulo: string; itens: { texto: string; url?: string }[] }
+  /** MAIL-03: quem fala (foto, nome, mini-bio, LinkedIn) */
+  perfil?: { nome: string; foto?: string; bio?: string; url?: string }
+  /** MAIL-03: link discreto abaixo do botão (ex.: materiais de apoio) */
+  linkExtra?: { texto: string; url: string }
   depois: Paragrafo[]
   fecho: 'assinatura' | 'ate-ja'
 }
@@ -54,6 +63,8 @@ export const LOGO_ARQUIVO = 'LIDA-logo-branco.PNG'
 export const LIMITE_TEXTO = 200
 export const LIMITE_LONGO = 2000
 export const LIMITE_ASSUNTO = 150
+export const LIMITE_BIO = 500
+export const LIMITE_ITENS_LISTA = 10
 
 const CAMPOS_ASSINATURA: CampoDef[] = [
   { chave: 'assinatura', rotulo: 'Quem assina (seu nome)', tipo: 'texto', obrigatorio: true },
@@ -64,6 +75,11 @@ const FORMATOS = ['Online', 'Presencial', 'Híbrido']
 
 const b = (t: string): Trecho => ({ negrito: t })
 const v = (c: Campos, k: string) => c[k] ?? ''
+
+/** Itens de um campo 'lista' (uma linha por item, sem linhas vazias). */
+export function itensLista(txt: string): string[] {
+  return txt.split('\n').map((l) => l.trim()).filter(Boolean)
+}
 
 function linhasLeituras(txt: string): { texto: string; url?: string }[] {
   return txt.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
@@ -82,11 +98,15 @@ export const MODELOS: ModeloDef[] = [
       { chave: 'data_aula', rotulo: 'Data da aula', tipo: 'texto', obrigatorio: true, dica: 'Ex.: terça, 14/01' },
       { chave: 'horario_aula', rotulo: 'Horário', tipo: 'texto', obrigatorio: true, dica: 'Ex.: 19h' },
       { chave: 'tema_aula', rotulo: 'Tema', tipo: 'texto', obrigatorio: true },
-      { chave: 'palestrante', rotulo: 'Palestrante', tipo: 'texto', obrigatorio: true },
+      { chave: 'palestrante', rotulo: 'Nome do professor ou palestrante', tipo: 'texto', obrigatorio: true, grupo: 'Quem dá a aula' },
+      { chave: 'foto_palestrante', rotulo: 'Foto (opcional)', tipo: 'imagem', dica: 'Envie uma foto ou cole o endereço (https://) de uma imagem' },
+      { chave: 'bio_palestrante', rotulo: 'Mini-bio (opcional)', tipo: 'longo', max: LIMITE_BIO, dica: 'Duas ou três frases sobre quem é a pessoa' },
       { chave: 'linkedin_palestrante', rotulo: 'LinkedIn do palestrante (opcional)', tipo: 'url' },
-      { chave: 'formato', rotulo: 'Formato', tipo: 'opcoes', opcoes: FORMATOS, obrigatorio: true },
-      { chave: 'local_ou_plataforma', rotulo: 'Local ou plataforma', tipo: 'texto', obrigatorio: true },
-      { chave: 'link_aula', rotulo: 'Link do botão "Entrar na aula"', tipo: 'url', obrigatorio: true },
+      { chave: 'formato', rotulo: 'Formato', tipo: 'opcoes', opcoes: FORMATOS, obrigatorio: true, grupo: 'Onde será' },
+      { chave: 'local_ou_plataforma', rotulo: 'Local ou plataforma', tipo: 'texto', obrigatorio: true, dica: 'Ex.: Google Meet, ou sala e prédio' },
+      { chave: 'link_aula', rotulo: 'Link do Meet (botão "Entrar na aula")', tipo: 'url', obrigatorio: true },
+      { chave: 'destaques', rotulo: 'Destaques da aula (opcional)', tipo: 'lista', max: 8, grupo: 'Conteúdo', dica: 'Um ponto por linha. Ex.: O que a lei diz sobre dados pessoais' },
+      { chave: 'link_materiais', rotulo: 'Link de materiais (opcional)', tipo: 'url', dica: 'Leitura prévia, pasta com arquivos etc.' },
       ...CAMPOS_ASSINATURA,
     ],
     assunto: (c) => `LIDA · Aula ${v(c, 'data_aula')}: ${v(c, 'tema_aula')}`,
@@ -98,9 +118,15 @@ export const MODELOS: ModeloDef[] = [
         { rotulo: 'Data', valor: v(c, 'data_aula') },
         { rotulo: 'Horário', valor: v(c, 'horario_aula') },
         { rotulo: 'Formato', valor: `${v(c, 'formato')} — ${v(c, 'local_ou_plataforma')}` },
-        { rotulo: 'Palestrante', valor: v(c, 'palestrante'), url: v(c, 'linkedin_palestrante') || undefined },
+        // com foto ou bio, o palestrante ganha o cartão próprio (perfil); sem eles, fica a linha de sempre
+        ...(v(c, 'foto_palestrante') || v(c, 'bio_palestrante') ? [] : [{ rotulo: 'Palestrante', valor: v(c, 'palestrante'), url: v(c, 'linkedin_palestrante') || undefined }]),
       ],
+      perfil: v(c, 'foto_palestrante') || v(c, 'bio_palestrante')
+        ? { nome: v(c, 'palestrante'), foto: v(c, 'foto_palestrante') || undefined, bio: v(c, 'bio_palestrante') || undefined, url: v(c, 'linkedin_palestrante') || undefined }
+        : undefined,
+      lista: v(c, 'destaques') ? { titulo: 'Nesta aula', itens: itensLista(v(c, 'destaques')).map((texto) => ({ texto })) } : undefined,
       botao: { texto: 'Entrar na aula', url: v(c, 'link_aula') },
+      linkExtra: v(c, 'link_materiais') ? { texto: 'Materiais de apoio', url: v(c, 'link_materiais') } : undefined,
       depois: [['Após a aula, enviaremos os materiais por e-mail e na Área de Membros do site.']],
       fecho: 'assinatura',
     }),
@@ -267,6 +293,7 @@ export const MODELOS: ModeloDef[] = [
       { chave: 'paragrafo_1', rotulo: 'Parágrafo 1', tipo: 'longo', obrigatorio: true },
       { chave: 'paragrafo_2', rotulo: 'Parágrafo 2 (opcional)', tipo: 'longo' },
       { chave: 'destaque', rotulo: 'Destaque (opcional)', tipo: 'texto', dica: 'Data ou prazo em evidência' },
+      { chave: 'pontos', rotulo: 'Lista de pontos (opcional)', tipo: 'lista', max: 8, dica: 'Um ponto por linha' },
       { chave: 'texto_botao', rotulo: 'Texto do botão (opcional)', tipo: 'texto' },
       { chave: 'link_botao', rotulo: 'Link do botão (opcional)', tipo: 'url' },
       ...CAMPOS_ASSINATURA,
@@ -278,6 +305,7 @@ export const MODELOS: ModeloDef[] = [
       abertura: [[v(c, 'paragrafo_1')], ...(v(c, 'paragrafo_2') ? [[v(c, 'paragrafo_2')]] : [])],
       info: [],
       destaque: v(c, 'destaque') || undefined,
+      lista: v(c, 'pontos') ? { titulo: 'Em resumo', itens: itensLista(v(c, 'pontos')).map((texto) => ({ texto })) } : undefined,
       botao: v(c, 'texto_botao') && v(c, 'link_botao') ? { texto: v(c, 'texto_botao'), url: v(c, 'link_botao') } : undefined,
       depois: [],
       fecho: 'assinatura',
@@ -303,6 +331,12 @@ export function validarUrl(bruto: string): string | null {
   }
 }
 
+/** MAIL-03: como validarUrl, mas só https (links e imagens dos campos do formulário). */
+export function validarUrlHttps(bruto: string): string | null {
+  const u = validarUrl(bruto)
+  return u && u.startsWith('https://') ? u : null
+}
+
 function limpar(valor: unknown, longo: boolean): string {
   if (typeof valor !== 'string') return ''
   // tira caracteres de controle (menos \n nos campos longos) e espaços nas pontas
@@ -324,23 +358,32 @@ export function validarCampos(modelo: ModeloDef, brutos: unknown, assuntoBruto?:
 
   for (const def of modelo.campos) {
     const longo = def.tipo === 'longo'
-    const valor = limpar(entrada[def.chave], longo)
+    const valor = limpar(entrada[def.chave], longo || def.tipo === 'lista')
     if (!valor) {
       if (def.obrigatorio) erros.push(`Preencha: ${def.rotulo}.`)
       continue
     }
-    if (def.tipo === 'url') {
-      const u = validarUrl(valor)
-      if (!u) { erros.push(`${def.rotulo}: use um endereço que comece com http:// ou https://.`); continue }
+    if (def.tipo === 'url' || def.tipo === 'imagem') {
+      const u = validarUrlHttps(valor)
+      if (!u) { erros.push(`${def.rotulo}: use um endereço que comece com https://.`); continue }
       campos[def.chave] = u
+      continue
+    }
+    if (def.tipo === 'lista') {
+      const itens = itensLista(valor)
+      const maxItens = def.max ?? LIMITE_ITENS_LISTA
+      if (itens.length > maxItens) { erros.push(`${def.rotulo}: no máximo ${maxItens} itens.`); continue }
+      if (itens.some((i) => i.length > LIMITE_TEXTO)) { erros.push(`${def.rotulo}: cada item pode ter no máximo ${LIMITE_TEXTO} caracteres.`); continue }
+      campos[def.chave] = itens.join('\n')
       continue
     }
     if (def.tipo === 'opcoes' && !def.opcoes?.includes(valor)) {
       erros.push(`${def.rotulo}: escolha uma das opções.`)
       continue
     }
-    if (valor.length > (longo ? LIMITE_LONGO : LIMITE_TEXTO)) {
-      erros.push(`${def.rotulo}: máximo de ${longo ? LIMITE_LONGO : LIMITE_TEXTO} caracteres.`)
+    const limiteChars = def.max ?? (longo ? LIMITE_LONGO : LIMITE_TEXTO)
+    if (valor.length > limiteChars) {
+      erros.push(`${def.rotulo}: máximo de ${limiteChars} caracteres.`)
       continue
     }
     campos[def.chave] = valor
@@ -354,8 +397,8 @@ export function validarCampos(modelo: ModeloDef, brutos: unknown, assuntoBruto?:
     const ls = linhasLeituras(campos.leituras ?? '')
     if (ls.length > 15) erros.push('Leituras: no máximo 15 linhas.')
     for (const l of ls) {
-      if (l.url !== undefined && !validarUrl(l.url)) erros.push(`Leituras: endereço inválido em "${l.texto.slice(0, 40)}".`)
-      else if (l.url) l.url = validarUrl(l.url)!
+      if (l.url !== undefined && !validarUrlHttps(l.url)) erros.push(`Leituras: endereço inválido em "${l.texto.slice(0, 40)}" (use https://).`)
+      else if (l.url) l.url = validarUrlHttps(l.url)!
     }
     if (!campos.link_gravacao && !campos.link_slides && ls.length === 0) {
       erros.push('Informe ao menos um material: gravação, slides ou leituras.')
@@ -439,6 +482,14 @@ ${c.info.map((i) => {
     ? `<tr><td style="padding:0 0 14px 0;font-family:${FONTE};font-size:15px;line-height:24px;color:${COR.texto};" class="t-main"><strong>${escapeHtml(c.lista.titulo)}</strong><ul style="margin:6px 0 0 0;padding-left:20px;">${c.lista.itens.map((i) => `<li>${i.url ? `<a class="t-link" href="${escapeHtml(i.url)}" style="color:${COR.navy};">${escapeHtml(i.texto)}</a>` : escapeHtml(i.texto)}</li>`).join('')}</ul></td></tr>`
     : ''
 
+  const perfil = c.perfil
+    ? `<tr><td style="padding:0 0 18px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${c.perfil.foto ? `<td width="88" valign="top" style="width:88px;padding-right:14px;"><img src="${escapeHtml(c.perfil.foto)}" width="80" height="80" alt="${escapeHtml(c.perfil.nome)}" style="display:block;width:80px;height:80px;border-radius:40px;object-fit:cover;background-color:${COR.cream};"></td>` : ''}<td valign="top" class="t-main" style="font-family:${FONTE};font-size:14px;line-height:22px;color:${COR.texto};"><div class="t-title" style="font-family:${FONTE_TIT};font-size:17px;line-height:22px;font-weight:700;color:${COR.navy};">${escapeHtml(c.perfil.nome)}</div>${c.perfil.bio ? `<div style="padding-top:4px;">${escapeHtml(c.perfil.bio).replace(/\n/g, '<br>')}</div>` : ''}${c.perfil.url ? `<div style="padding-top:6px;"><a class="t-link" href="${escapeHtml(c.perfil.url)}" style="color:${COR.navy};font-weight:600;">LinkedIn</a></div>` : ''}</td></tr></table></td></tr>`
+    : ''
+
+  const linkExtra = c.linkExtra
+    ? `<tr><td align="center" class="t-main" style="padding:14px 0 0 0;font-family:${FONTE};font-size:14px;line-height:20px;"><a class="t-link" href="${escapeHtml(c.linkExtra.url)}" style="color:${COR.navy};font-weight:600;">${escapeHtml(c.linkExtra.texto)}</a></td></tr>`
+    : ''
+
   const destaque = c.destaque
     ? `<tr><td style="padding:0 0 16px 0;"><div class="t-title" style="font-family:${FONTE_TIT};font-size:17px;font-weight:700;color:${COR.navy};border-left:4px solid ${COR.gold};padding:4px 0 4px 12px;">${escapeHtml(c.destaque)}</div></td></tr>`
     : ''
@@ -481,9 +532,11 @@ D&uacute;vidas ou pedido para n&atilde;o receber mais estes avisos: <a href="mai
 <tr><td style="padding-bottom:16px;"><h1 class="t-title" style="margin:0;font-family:${FONTE_TIT};font-size:26px;line-height:32px;font-weight:700;color:${COR.navy};">${escapeHtml(c.titulo)}</h1></td></tr>
 <tr><td>${c.abertura.map((a) => p(paraHtml(a))).join('')}</td></tr>
 ${info}
+${perfil}
 ${lista}
 ${destaque}
 ${c.botao ? botaoHtml(c.botao.texto, c.botao.url) : ''}
+${linkExtra}
 <tr><td style="padding-top:18px;">${c.depois.map((a) => p(paraHtml(a))).join('')}${p(fecho)}${assinatura ? `<p class="t-title" style="margin:0;font-family:${FONTE};font-size:15px;line-height:23px;font-weight:600;color:${COR.navy};">${escapeHtml(assinatura)}</p>` : ''}</td></tr>
 </table>
 </td></tr>
@@ -503,13 +556,20 @@ export function renderTexto(c: Conteudo, ctx: ContextoEmail, assinatura: string)
   for (const a of c.abertura) out.push(paraTexto(a), '')
   for (const i of c.info) out.push(`${i.rotulo}: ${i.valor}${i.url ? ` (${i.url})` : ''}`)
   if (c.info.length) out.push('')
+  if (c.perfil) {
+    out.push(`${c.perfil.nome}${c.perfil.bio ? ` — ${c.perfil.bio}` : ''}`)
+    if (c.perfil.url) out.push(`LinkedIn: ${c.perfil.url}`)
+    out.push('')
+  }
   if (c.lista) {
     out.push(c.lista.titulo + ':')
     for (const i of c.lista.itens) out.push(`- ${i.texto}${i.url ? `: ${i.url}` : ''}`)
     out.push('')
   }
   if (c.destaque) out.push(c.destaque, '')
-  if (c.botao) out.push(`${c.botao.texto}: ${c.botao.url}`, '')
+  if (c.botao) out.push(`${c.botao.texto}: ${c.botao.url}`)
+  if (c.linkExtra) out.push(`${c.linkExtra.texto}: ${c.linkExtra.url}`)
+  if (c.botao || c.linkExtra) out.push('')
   for (const a of c.depois) out.push(paraTexto(a), '')
   out.push(c.fecho === 'assinatura' ? 'Atenciosamente,' : 'Até já!')
   if (assinatura) out.push(assinatura)

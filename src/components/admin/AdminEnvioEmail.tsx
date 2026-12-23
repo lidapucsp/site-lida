@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
@@ -9,11 +9,15 @@ import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Loader2, Mail, Send, AlertCircle, CheckCircle2, FlaskConical } from 'lucide-react'
+import { Loader2, Mail, Send, AlertCircle, CheckCircle2, FlaskConical, Monitor, Smartphone } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import {
   MODELOS, URL_SITE_PADRAO, acharModelo, gerarEmail, validarCampos,
 } from '../../../supabase/functions/_shared/emailModelos'
+import { useModelosEmail } from '@/hooks/useModelosEmail'
+import { maisRecente, type PredefinicaoEmail } from '@/lib/predefinicoesEmail'
+import { CampoEmail } from './email/CampoEmail'
+import { PredefinicoesEmail } from './email/PredefinicoesEmail'
 
 // MAIL-02: escolhe o modelo, preenche, vê a prévia, escolhe quem recebe, manda o teste e depois o envio real.
 // A prévia usa o MESMO código que monta o e-mail na função. Quem confere se a pessoa pode enviar,
@@ -98,8 +102,38 @@ export function AdminEnvioEmail({ onEnviado }: { onEnviado?: () => void }) {
   const [erroEnvio, setErroEnvio] = useState<string | null>(null)
   const [confirmou, setConfirmou] = useState(false)
   const parar = useRef(false)
+  // MAIL-03: predefinições salvas, a que está aberta no formulário e o modo da prévia
+  const modelosEmail = useModelosEmail()
+  const [predefId, setPredefId] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const [larguraPrevia, setLarguraPrevia] = useState<'celular' | 'computador'>('celular')
+  const iniciou = useRef(inicial !== null)
 
   const modelo = acharModelo(modeloId)!
+
+  // Abre uma predefinição no formulário (e a marca como a última usada)
+  const abrirPredefinicao = useCallback((p: PredefinicaoEmail, mensagem?: string) => {
+    if (!acharModelo(p.modelo)) return
+    setModeloId(p.modelo); setCampos({ ...p.campos }); setAssunto(p.assunto ?? '')
+    setPredefId(p.id); setProgresso(null); setErroEnvio(null); setConfirmou(false)
+    setAviso(mensagem ?? `Abriu a predefinição "${p.nome}". Troque só o que mudou.`)
+    modelosEmail.marcarUso(p.id)
+  }, [modelosEmail])
+
+  // Sem rascunho neste navegador, o formulário começa pela última predefinição usada
+  useEffect(() => {
+    if (iniciou.current || modelosEmail.loading) return
+    iniciou.current = true
+    const ultima = maisRecente(modelosEmail.predefinicoes)
+    if (ultima) abrirPredefinicao(ultima, `O formulário começou preenchido com a última predefinição usada: "${ultima.nome}". Troque só o que mudou.`)
+  }, [modelosEmail.loading, modelosEmail.predefinicoes, abrirPredefinicao])
+
+  const trocarModelo = (id: string) => {
+    setProgresso(null); setErroEnvio(null); setPredefId(null); setConfirmou(false); setAviso(null)
+    const ultima = maisRecente(modelosEmail.predefinicoes, id)
+    if (ultima) abrirPredefinicao(ultima, `Começou pela última predefinição usada deste modelo: "${ultima.nome}". Troque só o que mudou.`)
+    else { setModeloId(id); setCampos({}); setAssunto('') }
+  }
 
   useEffect(() => {
     try { localStorage.setItem(CHAVE_RASCUNHO, JSON.stringify({ modelo: modeloId, campos, assunto })) } catch { /* sem armazenamento */ }
@@ -176,6 +210,7 @@ export function AdminEnvioEmail({ onEnviado }: { onEnviado?: () => void }) {
         if (r.concluido) {
           toast({ title: 'Envio concluído', description: `${r.enviados} de ${r.total} enviados${r.falhas_total ? `, ${r.falhas_total} com falha` : ''}.` })
           setConfirmou(false)
+          if (predefId) modelosEmail.marcarUso(predefId)
           try { localStorage.removeItem(chaveEnvio(r.envio_id)) } catch { /* ok */ }
           carregarPendentes()
           onEnviado?.()
@@ -248,7 +283,7 @@ export function AdminEnvioEmail({ onEnviado }: { onEnviado?: () => void }) {
         <CardContent className="space-y-6">
           <div className="space-y-2">
             <Label>Modelo</Label>
-            <Select value={modeloId} onValueChange={(v) => { setModeloId(v); setCampos({}); setAssunto(''); setProgresso(null); setErroEnvio(null) }} disabled={ocupado !== null}>
+            <Select value={modeloId} onValueChange={trocarModelo} disabled={ocupado !== null}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 {MODELOS.map((m) => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}
@@ -257,23 +292,15 @@ export function AdminEnvioEmail({ onEnviado }: { onEnviado?: () => void }) {
             <p className="text-xs text-muted-foreground">{modelo.descricao}</p>
           </div>
 
+          {aviso && <Alert><AlertCircle className="h-4 w-4" /><AlertDescription className="text-sm">{aviso}</AlertDescription></Alert>}
+
           <div className="grid gap-4 md:grid-cols-2">
             {modelo.campos.map((c) => (
-              <div key={c.chave} className={`space-y-1.5 ${c.tipo === 'longo' ? 'md:col-span-2' : ''}`}>
-                <Label htmlFor={`campo-${c.chave}`}>{c.rotulo}{c.obrigatorio ? ' *' : ''}</Label>
-                {c.tipo === 'longo' ? (
-                  <Textarea id={`campo-${c.chave}`} rows={4} value={campos[c.chave] ?? ''} placeholder={c.dica}
-                    onChange={(e) => setCampos({ ...campos, [c.chave]: e.target.value })} disabled={ocupado !== null} />
-                ) : c.tipo === 'opcoes' ? (
-                  <Select value={campos[c.chave] ?? ''} onValueChange={(v) => setCampos({ ...campos, [c.chave]: v })} disabled={ocupado !== null}>
-                    <SelectTrigger id={`campo-${c.chave}`}><SelectValue placeholder="Escolha" /></SelectTrigger>
-                    <SelectContent>{c.opcoes!.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}</SelectContent>
-                  </Select>
-                ) : (
-                  <Input id={`campo-${c.chave}`} type={c.tipo === 'url' ? 'url' : 'text'} value={campos[c.chave] ?? ''} placeholder={c.dica ?? (c.tipo === 'url' ? 'https://' : undefined)}
-                    onChange={(e) => setCampos({ ...campos, [c.chave]: e.target.value })} disabled={ocupado !== null} />
-                )}
-              </div>
+              <Fragment key={c.chave}>
+                {c.grupo && <h3 className="md:col-span-2 text-sm font-semibold text-navy border-b border-gold/20 pb-1 pt-2">{c.grupo}</h3>}
+                <CampoEmail def={c} valor={campos[c.chave] ?? ''} disabled={ocupado !== null}
+                  onChange={(v) => setCampos((atuais) => ({ ...atuais, [c.chave]: v }))} />
+              </Fragment>
             ))}
             <div className="space-y-1.5 md:col-span-2">
               <Label htmlFor="assunto-email">Assunto</Label>
@@ -291,13 +318,59 @@ export function AdminEnvioEmail({ onEnviado }: { onEnviado?: () => void }) {
         </CardContent>
       </Card>
 
+      <PredefinicoesEmail
+        modeloNome={modelo.nome}
+        lista={modelosEmail.predefinicoes.filter((p) => p.modelo === modeloId)}
+        carregando={modelosEmail.loading}
+        erro={modelosEmail.error}
+        atualId={predefId}
+        ocupado={ocupado !== null}
+        podeSalvar={Object.values(campos).some((v) => v.trim() !== '')}
+        onUsar={(p) => abrirPredefinicao(p)}
+        onSalvarNova={async (nome) => {
+          try {
+            const nova = await modelosEmail.salvarNova(modeloId, nome, campos, assunto)
+            setPredefId(nova.id); setAviso(`Salvou "${nome}". Ela aparece na lista abaixo.`)
+          } catch (e) { toast({ title: 'Não salvou', description: e instanceof Error ? e.message : 'Erro desconhecido', variant: 'destructive' }) }
+        }}
+        onAtualizar={async () => {
+          try {
+            await modelosEmail.atualizar(predefId!, campos, assunto)
+            setAviso('Predefinição atualizada.')
+          } catch (e) { toast({ title: 'Não atualizou', description: e instanceof Error ? e.message : 'Erro desconhecido', variant: 'destructive' }) }
+        }}
+        onDuplicar={async (p) => {
+          try {
+            const copia = await modelosEmail.duplicar(p)
+            abrirPredefinicao(copia, `Criou "${copia.nome}" a partir de "${p.nome}" e abriu a cópia. Troque o que mudou e clique em Atualizar.`)
+          } catch (e) { toast({ title: 'Não duplicou', description: e instanceof Error ? e.message : 'Erro desconhecido', variant: 'destructive' }) }
+        }}
+        onExcluir={async (p) => {
+          if (!confirm(`Excluir a predefinição "${p.nome}"? Não dá para desfazer.`)) return
+          try {
+            await modelosEmail.remover(p.id)
+            if (p.id === predefId) setPredefId(null)
+          } catch (e) { toast({ title: 'Não excluiu', description: e instanceof Error ? e.message : 'Erro desconhecido', variant: 'destructive' }) }
+        }}
+      />
+
       <Card className="border-gold/20">
         <CardHeader>
           <CardTitle className="text-navy text-lg">Prévia</CardTitle>
-          <CardDescription>Assim o e-mail chega (a logo e o contato do rodapé aparecem como no envio real; o nome é um exemplo).</CardDescription>
+          <CardDescription>Assim o e-mail chega (a logo e o contato do rodapé aparecem como no envio real; o nome é um exemplo). A prévia é gerada pelo mesmo código do envio.</CardDescription>
+          <div className="flex gap-2 pt-2" role="group" aria-label="Tamanho da prévia">
+            <Button type="button" size="sm" variant={larguraPrevia === 'celular' ? 'default' : 'outline'} aria-pressed={larguraPrevia === 'celular'} onClick={() => setLarguraPrevia('celular')}>
+              <Smartphone className="w-4 h-4 mr-2" />Celular (375 px)
+            </Button>
+            <Button type="button" size="sm" variant={larguraPrevia === 'computador' ? 'default' : 'outline'} aria-pressed={larguraPrevia === 'computador'} onClick={() => setLarguraPrevia('computador')}>
+              <Monitor className="w-4 h-4 mr-2" />Computador
+            </Button>
+          </div>
         </CardHeader>
-        <CardContent>
-          <iframe title="Prévia do e-mail" srcDoc={previa} sandbox="" className="w-full h-[640px] border rounded-lg bg-white" />
+        <CardContent className="overflow-x-auto">
+          <iframe title="Prévia do e-mail" srcDoc={previa} sandbox=""
+            style={larguraPrevia === 'celular' ? { width: 375, maxWidth: 'none' } : undefined}
+            className={`h-[640px] border rounded-lg bg-white ${larguraPrevia === 'celular' ? 'mx-auto block' : 'w-full'}`} />
         </CardContent>
       </Card>
 
