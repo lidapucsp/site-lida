@@ -112,6 +112,7 @@ function Lista({ pessoas, cargos, euId, mexeEmAdmin, executar, ocupado }: ListaP
   const [busca, setBusca] = useState('')
   const [soComCargo, setSoComCargo] = useState(false)
   const [tirando, setTirando] = useState<{ pessoa: Pessoa; cargo: Cargo } | null>(null)
+  const [dando, setDando] = useState<{ pessoa: Pessoa; opcao: Opcao } | null>(null)
 
   const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
   const comCargo = new Set(cargos.map((c) => c.pessoa_id))
@@ -119,9 +120,12 @@ function Lista({ pessoas, cargos, euId, mexeEmAdmin, executar, ocupado }: ListaP
     (p) => semAcento(p.nome).includes(semAcento(busca.trim())) && (!soComCargo || comCargo.has(p.id)),
   )
 
-  const dar = (pessoa: Pessoa, valor: string) => {
+  const pedirCargo = (pessoa: Pessoa, valor: string) => {
     const opcao = OPCOES.find((o) => o.valor === valor)
-    if (!opcao) return
+    if (opcao) setDando({ pessoa, opcao })
+  }
+
+  const dar = (pessoa: Pessoa, opcao: Opcao) => {
     executar(() => darCargo(pessoa.id, opcao.cargo, opcao.area), `${pessoa.nome}: ${opcao.rotulo} adicionado.`)
   }
 
@@ -152,8 +156,8 @@ function Lista({ pessoas, cargos, euId, mexeEmAdmin, executar, ocupado }: ListaP
                   {pessoa.id === euId && <span className="font-normal text-muted-foreground"> (você)</span>}
                 </p>
                 {faltam.length > 0 && (
-                  // Valor sempre vazio: escolher já adiciona.
-                  <Select value="" onValueChange={(v) => dar(pessoa, v)} disabled={ocupado}>
+                  // Valor sempre vazio: escolher abre a confirmação.
+                  <Select value="" onValueChange={(v) => pedirCargo(pessoa, v)} disabled={ocupado}>
                     <SelectTrigger aria-label={`Adicionar cargo a ${pessoa.nome}`} className="w-full sm:w-52">
                       <SelectValue placeholder="+ Adicionar cargo" />
                     </SelectTrigger>
@@ -195,12 +199,37 @@ function Lista({ pessoas, cargos, euId, mexeEmAdmin, executar, ocupado }: ListaP
       </ul>
       {!visiveis.length && <p className="py-8 text-center text-sm text-muted-foreground">Ninguém encontrado.</p>}
 
+      <AlertDialog open={Boolean(dando)} onOpenChange={(aberto) => !aberto && setDando(null)}>
+        <AlertDialogContent className="w-[calc(100%-1.5rem)] rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-navy">Dar cargo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {dando && `${dando.pessoa.nome} passa a ter o cargo "${dando.opcao.rotulo}".`}
+              {dando && (dando.opcao.cargo === 'admin' || dando.opcao.cargo === 'presidente') &&
+                ' Esse cargo dá permissões amplas no sistema.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (dando) dar(dando.pessoa, dando.opcao)
+              }}
+            >
+              Dar cargo
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <AlertDialog open={Boolean(tirando)} onOpenChange={(aberto) => !aberto && setTirando(null)}>
         <AlertDialogContent className="w-[calc(100%-1.5rem)] rounded-2xl">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-navy">Tirar cargo?</AlertDialogTitle>
             <AlertDialogDescription>
               {tirando && `${tirando.pessoa.nome} deixa de ter o cargo "${rotuloDe(tirando.cargo)}". As tarefas continuam no quadro.`}
+              {tirando && (tirando.cargo.cargo === 'admin' || tirando.cargo.cargo === 'presidente') &&
+                ' Esse cargo dá permissões amplas; ela perde todas elas.'}
               {tirando?.pessoa.id === euId && ' É o seu próprio cargo: você pode perder o acesso a esta tela ou ao quadro.'}
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -275,10 +275,15 @@ export function motivosDoCartao(usuario: Pessoa, t: Tarefa, pessoas: Pessoa[]): 
   return motivo ? [motivo] : []
 }
 
-export function motivoEdicao(usuario: Pessoa, t: Tarefa): string | null {
+export function motivoEdicao(usuario: Pessoa, t: Tarefa, pessoas: Pessoa[] = []): string | null {
   if (podeEditar(usuario, t)) return null
   if (t.arquivada) return ARQUIVADA
-  if (t.status === 'concluido' && dirige(usuario, t.area)) return 'Tarefa concluída não é editada. Reabra para mudar.'
+  if (t.status === 'concluido' && dirige(usuario, t.area)) {
+    // "Reabra" só para quem de fato pode reabrir; os outros só sabem que não se edita.
+    return acoesPermitidas(usuario, t, pessoas).includes('reabrir')
+      ? 'Tarefa concluída não é editada. Reabra para mudar.'
+      : 'Tarefa concluída não é editada.'
+  }
   return so(direcaoDe(t.area), 'editar')
 }
 

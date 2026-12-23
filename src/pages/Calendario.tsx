@@ -70,6 +70,9 @@ const Vazio = ({ texto }: { texto: string }) => (
   </div>
 );
 
+// Link para assinar o calendário do LIDA (opcional). Sem ele, o cartão do Google Agenda não aparece.
+const LINK_GOOGLE_AGENDA = (import.meta.env.VITE_GOOGLE_CALENDAR_URL as string | undefined)?.trim() || '';
+
 const Calendario = () => {
   const { eventos, loading, error } = useCalendario();
 
@@ -132,10 +135,15 @@ const Calendario = () => {
             </Tabs>
           )}
 
-          <div className="bg-white rounded-2xl border border-navy/10 p-8 text-center reveal">
-            <h3 className="font-display font-bold text-lg mb-2 text-navy">Google Calendar</h3>
-            <p className="text-sm text-muted-foreground">Adicione o calendário do LIDA ao seu Google Calendar para não perder nenhum evento.</p>
-          </div>
+          {LINK_GOOGLE_AGENDA && (
+            <div className="bg-white rounded-2xl border border-navy/10 p-8 text-center reveal">
+              <h3 className="font-display font-bold text-lg mb-2 text-navy">Google Calendar</h3>
+              <p className="text-sm text-muted-foreground mb-4">Adicione o calendário do LIDA ao seu Google Calendar para não perder nenhum evento.</p>
+              <a href={LINK_GOOGLE_AGENDA} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-navy underline hover:text-gold-dark">
+                Adicionar ao Google Calendar
+              </a>
+            </div>
+          )}
         </div>
       </section>
     </Layout>

@@ -62,7 +62,7 @@ export function ModalTarefa({ tarefa, usuario, pessoas, executar, ocupado, onFec
   const etapa =
     tarefa.status === 'recusada' ? 'Pedido recusado' : COLUNAS.find((c) => c.id === tarefa.status)?.titulo
   const status = tarefa.arquivada ? `Arquivada · ${etapa}` : etapa
-  const semEdicao = motivoEdicao(usuario, tarefa)
+  const semEdicao = motivoEdicao(usuario, tarefa, pessoas)
   const semRemocao = motivoRemocao(usuario, tarefa, pessoas)
   // Arquivada tem um aviso só: o de que precisa restaurar.
   const motivos = [

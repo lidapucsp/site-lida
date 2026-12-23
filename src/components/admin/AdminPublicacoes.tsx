@@ -212,7 +212,7 @@ export function AdminPublicacoes() {
                       id="data_publicacao"
                       type="date"
                       value={formData.data_publicacao}
-                      onChange={(e) => setFormData({ ...formData, data_publicacao: e.target.value, ano: new Date(e.target.value).getFullYear() })}
+                      onChange={(e) => setFormData({ ...formData, data_publicacao: e.target.value, ano: Number(e.target.value.slice(0, 4)) || new Date().getFullYear() })}
                     />
                   </div>
 
