@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -20,7 +21,7 @@ import { mensagemDeErro } from './util'
 interface Props {
   usuario: Pessoa
   pessoas: Pessoa[]
-  onCriar: (destino: Destino, dados: DadosDaTarefa, pedirAprovacao: boolean) => void
+  onCriar: (destino: Destino, dados: DadosDaTarefa, pedirAprovacao: boolean, avisar: boolean) => void
   ocupado: boolean
   onFechar: () => void
 }
@@ -31,6 +32,7 @@ export function ModalNovaTarefa({ usuario, pessoas, onCriar, ocupado, onFechar }
   const [dados, setDados] = useState(VAZIA)
   const [valorDestino, setValorDestino] = useState('')
   const [pedirAprovacao, setPedirAprovacao] = useState(true)
+  const [avisar, setAvisar] = useState(true)
 
   const opcoes = opcoesDeDestino(usuario, pessoas)
   const grupos = [...new Set(opcoes.map((o) => o.grupo))]
@@ -61,7 +63,7 @@ export function ModalNovaTarefa({ usuario, pessoas, onCriar, ocupado, onFechar }
       toast.error('Escolha para quem é a tarefa.')
       return
     }
-    onCriar(destino, dados, pedirAprovacao)
+    onCriar(destino, dados, pedirAprovacao, avisar && !vaiPedir)
   }
 
   return (
@@ -115,6 +117,13 @@ export function ModalNovaTarefa({ usuario, pessoas, onCriar, ocupado, onFechar }
           )}
 
           {aviso && <p className="text-sm text-navy-light">{aviso}</p>}
+
+          {destino && !vaiPedir && (
+            <Label className="flex items-center gap-2 font-normal">
+              <Checkbox checked={avisar} onCheckedChange={(v) => setAvisar(v === true)} />
+              Avisar quem receber por e-mail
+            </Label>
+          )}
 
           <CamposTarefa valor={dados} onMudar={setDados} />
 

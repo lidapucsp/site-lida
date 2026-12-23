@@ -3,10 +3,11 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Cliente simulado: tabelas em memória e rpc espionado.
-const { banco, rpc } = vi.hoisted(() => ({ banco: {} as Record<string, object[]>, rpc: vi.fn() }))
+const { banco, rpc, getSession } = vi.hoisted(() => ({ banco: {} as Record<string, object[]>, rpc: vi.fn(), getSession: vi.fn() }))
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     rpc,
+    auth: { getSession },
     from: (tabela: string) => ({
       select: () => {
         const resposta = Promise.resolve({ data: banco[tabela] ?? [], error: null })
@@ -19,9 +20,9 @@ vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'eu' }, profil
 
 import Quadro from './Quadro'
 
-const abrir = () =>
+const abrir = (url = '/') =>
   render(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={[url]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Quadro />
     </MemoryRouter>,
   )
@@ -91,5 +92,66 @@ describe('tela do quadro', () => {
     expect(screen.getByText('Repassada por Ana Teste')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Montar bibliografia'))
     expect(await screen.findByRole('button', { name: /Repassar/ })).toBeInTheDocument()
+  })
+
+  describe('aviso por e-mail (TAR-07)', () => {
+    const diretor = () => {
+      banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'diretor', area_id: 'academico' }]
+      banco.profiles.push({ id: 'col', full_name: 'Caio Time', username: 'caio' })
+      banco.pessoas_cargos.push({ id: 'c2', pessoa_id: 'col', cargo: 'colaborador', area_id: 'academico' })
+      banco.quadro_tarefas = [linha({ responsavel_id: 'col', criador_id: 'eu' })]
+      banco.quadro_tarefas_historico = []
+    }
+    const consulta = (resposta: object) =>
+      rpc.mockImplementation(async (nome: string) => ({ data: nome === 'pode_avisar_tarefa' ? resposta : {}, error: null }))
+
+    it('colaborador não vê o botão', async () => {
+      abrir()
+      fireEvent.click(await screen.findByText('Montar bibliografia'))
+      await screen.findByRole('button', { name: 'Começar' })
+      expect(screen.queryByRole('button', { name: /Avisar por e-mail/ })).not.toBeInTheDocument()
+    })
+
+    it('direção avisa: o corpo leva só a ação e o id da tarefa, nunca destinatário', async () => {
+      diretor()
+      consulta({ pode: true })
+      getSession.mockResolvedValue({ data: { session: { access_token: 'tok' } } })
+      const fetchSim = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true }) })
+      vi.stubGlobal('fetch', fetchSim)
+      abrir()
+      fireEvent.click(await screen.findByText('Montar bibliografia'))
+      const botao = await screen.findByRole('button', { name: /Avisar por e-mail/ })
+      await vi.waitFor(() => expect(botao).toBeEnabled())
+      fireEvent.click(botao)
+      await vi.waitFor(() => expect(fetchSim).toHaveBeenCalledTimes(1))
+      expect(JSON.parse(fetchSim.mock.calls[0][1].body)).toEqual({ acao: 'aviso_tarefa', tarefa_id: 't1' })
+      expect(fetchSim.mock.calls[0][0]).toContain('/functions/v1/send-email')
+      vi.unstubAllGlobals()
+    })
+
+    it('fica desabilitado, com a explicação do banco, quando não dá para avisar (e-mail ou limite de 10 min)', async () => {
+      diretor()
+      consulta({ pode: false, codigo: 'limite', motivo: 'Esta pessoa já foi avisada desta tarefa há pouco. Tente de novo em 7 min' })
+      abrir()
+      fireEvent.click(await screen.findByText('Montar bibliografia'))
+      const botao = await screen.findByRole('button', { name: /Avisar por e-mail/ })
+      expect(await screen.findByText(/Tente de novo em 7 min/)).toBeInTheDocument()
+      expect(botao).toBeDisabled()
+    })
+
+    it('"Repassar" traz a opção de avisar marcada', async () => {
+      diretor()
+      consulta({ pode: true })
+      abrir()
+      fireEvent.click(await screen.findByText('Montar bibliografia'))
+      fireEvent.click(await screen.findByRole('button', { name: /Repassar/ }))
+      expect(await screen.findByRole('checkbox', { name: /Avisar a pessoa por e-mail/ })).toBeChecked()
+    })
+
+    it('o link do e-mail (?tarefa=) abre o cartão', async () => {
+      abrir('/quadro?tarefa=t1')
+      expect(await screen.findByRole('dialog')).toBeInTheDocument()
+      expect(screen.getAllByText('Montar bibliografia').length).toBeGreaterThan(0)
+    })
   })
 })

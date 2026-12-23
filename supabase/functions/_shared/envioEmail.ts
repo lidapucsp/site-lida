@@ -216,7 +216,7 @@ const erro = (status: number, mensagem: string, extra: Record<string, unknown> =
 const CARGOS = ['admin', 'presidente', 'diretor', 'colaborador']
 const AREAS = ['marketing', 'academico', 'administrativo', 'tecnologia', 'parcerias']
 
-async function resumo(texto: string): Promise<string> {
+export async function resumo(texto: string): Promise<string> {
   const dados = new TextEncoder().encode(texto)
   const h = await crypto.subtle.digest('SHA-256', dados)
   return Array.from(new Uint8Array(h)).map((x) => x.toString(16).padStart(2, '0')).join('')

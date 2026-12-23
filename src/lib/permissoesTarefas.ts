@@ -614,3 +614,19 @@ export function esperandoPor(usuario: Pessoa, tarefas: Tarefa[], pessoas: Pessoa
     return t.status === 'revisao' && revisoresDe(t, pessoas).includes(usuario.id)
   })
 }
+
+/**
+ * TAR-07: a pessoa pode avisar o responsável por e-mail? Espelha `aviso_tarefa_conferir` do banco (sem o e-mail da
+ * conta e sem o limite de 10 minutos, que só o banco sabe). Devolve o motivo, ou null se pode.
+ */
+export function motivoSemAviso(usuario: Pessoa, t: Tarefa): string | null {
+  if (!podeVer(usuario, t)) return 'Tarefa não encontrada'
+  if (!ehGestorGeral(usuario) && !dirige(usuario, t.area)) {
+    return 'Só a direção da área, a presidência ou o admin avisam por e-mail'
+  }
+  if (t.arquivada) return 'Restaure a tarefa antes de avisar'
+  if (!STATUS_REPASSAVEIS.includes(t.status)) return 'Só dá para avisar de tarefa a fazer, em andamento ou em revisão'
+  if (!t.responsavelId) return 'A tarefa ainda não tem responsável'
+  if (t.responsavelId === usuario.id) return 'A tarefa é sua: não há quem avisar'
+  return null
+}

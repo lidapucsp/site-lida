@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts'
-import { corsHeaders, jsonResponse, requireAdmin } from '../_shared/auth.ts'
+import { corsHeaders, jsonResponse, requireAdmin, requireUsuario } from '../_shared/auth.ts'
+import { tratarAvisoTarefa } from '../_shared/avisoTarefa.ts'
 import { lerConfig, tratarEnvio, type DepsEnvio, type RegistroEnvio, type Smtp } from '../_shared/envioEmail.ts'
 import { URL_SITE_PADRAO } from '../_shared/emailModelos.ts'
 
@@ -9,13 +10,18 @@ import { URL_SITE_PADRAO } from '../_shared/emailModelos.ts'
 // Segredos/configuração (todos opcionais, menos os dois primeiros): ver docs/emails/MAIL-02.md
 //   GMAIL_EMAIL, GMAIL_PASSWORD, EMAIL_CONTATO, EMAIL_REPLY_TO, SITE_URL, URL_LINKEDIN_LIDA,
 //   EMAIL_TETO_POR_ENVIO, EMAIL_TETO_DIARIO, EMAIL_TAMANHO_LOTE, EMAIL_PAUSA_MS, EMAIL_TENTATIVAS, EMAIL_ORCAMENTO_MS, EMAIL_TETO_TESTES_HORA
+// TAR-07 (acao "aviso_tarefa"): usa os mesmos segredos e o mesmo teto diário; ver docs/emails/TAR-07.md
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return jsonResponse({ success: false, error: 'Método não permitido' }, 405)
 
   try {
-    const auth = await requireAdmin(req)
+    // TAR-07: o aviso de tarefa é aberto também à direção da área; quem pode é conferido NO BANCO (reservar_aviso_tarefa).
+    // Todas as outras ações continuam exigindo admin ou presidente, como antes.
+    const peek: unknown = await req.clone().json().catch(() => null)
+    const ehAvisoTarefa = Boolean(peek && typeof peek === 'object' && (peek as Record<string, unknown>).acao === 'aviso_tarefa')
+    const auth = ehAvisoTarefa ? await requireUsuario(req) : await requireAdmin(req)
     if (auth.response) return auth.response
     const { user, supabaseAdmin } = auth
 
@@ -159,6 +165,34 @@ serve(async (req) => {
         if (error) throw new Error('Falha ao gravar o progresso')
         return (data ?? []).length === 1
       },
+    }
+
+    if (ehAvisoTarefa) {
+      try {
+        const r = await tratarAvisoTarefa(body, {
+          userId: user.id,
+          userNome: (user.user_metadata?.full_name as string | undefined) ?? null,
+          config,
+          ctx: deps.ctx,
+          smtp,
+          async reservar(tarefaId) {
+            const { data, error } = await supabaseAdmin.rpc('reservar_aviso_tarefa', { p_pessoa: user.id, p_tarefa: tarefaId })
+            if (error || !data) throw new Error('Falha ao conferir o aviso')
+            return data
+          },
+          async cancelar(historicoId) {
+            await supabaseAdmin.rpc('cancelar_aviso_tarefa', { p_historico: historicoId })
+          },
+          usoNasUltimas24h: deps.usoNasUltimas24h,
+          async registrar(r) {
+            const { error } = await supabaseAdmin.from('envios_email').insert(r)
+            if (error) throw new Error('Falha ao registrar o envio')
+          },
+        })
+        return jsonResponse(r.corpo, r.status)
+      } finally {
+        try { await cliente.close() } catch { /* conexão já fechada */ }
+      }
     }
 
     try {

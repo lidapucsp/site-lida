@@ -2,7 +2,7 @@
  * Quadro de tarefas (/quadro). Lê do banco novo e grava pelas funções dele.
  */
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Archive, CalendarClock, Plus, UserCog } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -30,7 +30,7 @@ import {
   type Pessoa,
   type Tarefa,
 } from '@/lib/permissoesTarefas'
-import { criarTarefas, moverTarefa, podeGerenciarCargos, type DadosDaTarefa } from '@/lib/quadro'
+import { avisarPorEmail, criarTarefas, moverTarefa, podeGerenciarCargos, type DadosDaTarefa } from '@/lib/quadro'
 import { meusPrazosProximos, ordenar, passaNoPrazo, type FiltroDePrazo, type OrdemDoQuadro } from '@/lib/prazos'
 import { useAuth } from '@/hooks/useAuth'
 import { useQuadro, type Executar } from '@/hooks/useQuadro'
@@ -110,7 +110,9 @@ function Painel({ usuario, pessoas, tarefas, executar, ocupado }: PainelProps) {
   const [prazo, setPrazo] = useState<FiltroDePrazo>('todos')
   const [ordem, setOrdem] = useState<OrdemDoQuadro>('recentes')
   const [colunaAtiva, setColunaAtiva] = useState<ColunaId>('a_fazer')
-  const [abertaId, setAbertaId] = useState<string | null>(null)
+  // TAR-07: o link do e-mail abre o cartão (/quadro?tarefa=ID)
+  const [parametros, setParametros] = useSearchParams()
+  const [abertaId, setAbertaId] = useState<string | null>(() => parametros.get('tarefa'))
   const [criando, setCriando] = useState(false)
   const [arrastandoId, setArrastandoId] = useState<string | null>(null)
   const abas = useRef<HTMLElement>(null)
@@ -176,7 +178,26 @@ function Painel({ usuario, pessoas, tarefas, executar, ocupado }: PainelProps) {
     setSoPrazos(false)
   }
 
-  const criar = async (destino: Destino, dadosNovos: DadosDaTarefa, pedirAprovacao: boolean) => {
+  /** TAR-07: avisa por e-mail quem recebeu cartão novo (um por vez). Falha no aviso não desfaz a criação. */
+  const avisarNovas = async (novas: Tarefa[]) => {
+    const alvo = novas.filter((t) => t.status !== 'pendente' && t.responsavelId && t.responsavelId !== usuario.id)
+    let enviados = 0
+    let primeiroErro = ''
+    for (const t of alvo) {
+      try {
+        await avisarPorEmail(t.id)
+        enviados++
+      } catch (e) {
+        primeiroErro ||= e instanceof Error ? e.message : 'Erro ao enviar.'
+      }
+    }
+    if (enviados) toast.success(enviados === 1 ? 'Aviso enviado por e-mail.' : `${enviados} avisos enviados por e-mail.`)
+    if (primeiroErro) {
+      toast.warning(`${alvo.length - enviados} aviso(s) por e-mail não saíram.`, { description: primeiroErro })
+    }
+  }
+
+  const criar = async (destino: Destino, dadosNovos: DadosDaTarefa, pedirAprovacao: boolean, avisar = false) => {
     let novas: Tarefa[] = []
     const deuCerto = await executar(async () => {
       novas = await criarTarefas(destino, dadosNovos, pedirAprovacao)
@@ -198,6 +219,7 @@ function Painel({ usuario, pessoas, tarefas, executar, ocupado }: PainelProps) {
     toast.success(confirmacao, {
       description: foraDoFiltro ? 'Há cartão fora do filtro atual. Troque o filtro para ver.' : undefined,
     })
+    if (avisar) void avisarNovas(novas)
   }
 
   const soltar = (e: DragEvent, coluna: ColunaId) => {
@@ -372,7 +394,10 @@ function Painel({ usuario, pessoas, tarefas, executar, ocupado }: PainelProps) {
           pessoas={pessoas}
           executar={executar}
           ocupado={ocupado}
-          onFechar={() => setAbertaId(null)}
+          onFechar={() => {
+            setAbertaId(null)
+            if (parametros.has('tarefa')) setParametros({}, { replace: true })
+          }}
         />
       )}
       {criando && (

@@ -129,6 +129,8 @@ export function frasesDoHistorico(e: EventoDoHistorico, nome: (id: string | null
   switch (e.acao) {
     case 'repassar':
       return `repassou de ${nome((detalhes.de as string) ?? null)} para ${nome((detalhes.para as string) ?? e.responsavel_id)}`
+    case 'avisar_email':
+      return `avisou ${nome(e.responsavel_id)} por e-mail`
     case 'editar': {
       const antes = (detalhes.responsavel_id as string | null | undefined) ?? null
       return antes !== e.responsavel_id
@@ -212,6 +214,38 @@ export async function repassarTarefa(id: string, responsavelId: string, comentar
       p_comentario: comentario?.trim() || null,
     }),
   )
+}
+
+/** TAR-07: o banco diz se pode (cargo, estado da tarefa, e-mail da conta e limite de 10 min) e por quê. */
+export type ConsultaAviso = Database['public']['Functions']['pode_avisar_tarefa']['Returns']
+
+export async function consultarAviso(tarefaId: string): Promise<ConsultaAviso> {
+  return conferir(await supabase.rpc('pode_avisar_tarefa', { p_tarefa: tarefaId }))
+}
+
+/**
+ * TAR-07: pede à função send-email para avisar o responsável da tarefa. Só vai o id da tarefa: quem recebe, o e-mail e
+ * a permissão são decididos no servidor. Lança Error com a explicação em português quando recusa.
+ */
+export async function avisarPorEmail(tarefaId: string): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Sessão expirada. Entre de novo.')
+  let resp: Response
+  try {
+    resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-email`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+      },
+      body: JSON.stringify({ acao: 'aviso_tarefa', tarefa_id: tarefaId }),
+    })
+  } catch {
+    throw new Error('Sem conexão com o servidor. Tente de novo.')
+  }
+  const dados = await resp.json().catch(() => ({}))
+  if (!resp.ok || !dados?.success) throw new Error(dados?.error || 'Não foi possível enviar o aviso por e-mail.')
 }
 
 export async function arquivarTarefa(id: string): Promise<void> {
