@@ -295,3 +295,17 @@ select teste.ok(teste.linhas($$ update public.acesso_config set filtro_ativo = f
 select teste.ok((select atualizado_por = teste.id('giovanna') from public.acesso_config), 'quem mexeu vem do banco');
 select teste.como('sem_turma');
 select teste.ok(teste.mats() = 'M 21,M 22,M geral' and teste.nperfis() = 14, 'desligado de novo: volta a ver tudo, como hoje');
+
+-- ------------------------------------------------------------
+-- Função manage-users (service role: sem auth.uid) informa quem ligou a conta nova; o navegador não consegue
+-- ------------------------------------------------------------
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+insert into public.turma_membros (turma_id, pessoa_id, vinculado_por) values (teste.tur('2026.2'), teste.id('col_mkt'), teste.id('giovanna'));
+select teste.ok((select vinculado_por = teste.id('giovanna') from public.turma_membros where pessoa_id = teste.id('col_mkt') and turma_id = teste.tur('2026.2')),
+  'service role: vinculado_por informado pela função é mantido');
+set role authenticated;
+select teste.como('dir_mkt');
+select teste.ok(teste.linhas($$ insert into public.turma_membros (turma_id, pessoa_id, vinculado_por) values (teste.tur('2026.1'), teste.id('col_adm'), teste.id('giovanna')) $$) = 1, 'diretor liga conta com vinculado_por falso...');
+select teste.ok((select vinculado_por = teste.id('dir_mkt') from public.turma_membros where pessoa_id = teste.id('col_adm') and turma_id = teste.tur('2026.1')),
+  '...mas o banco grava quem está logado');

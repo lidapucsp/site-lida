@@ -221,6 +221,7 @@ Ideias fora do escopo: resumo automático da transcrição por IA e integração
 |---|---|
 | `/quadro` | Quem tem cargo. Link "Tarefas" na Área de Membros e no Painel Admin. |
 | `/presenca` | Quem tem cargo (e `is_admin`) vê; marcam Administrativo, Acadêmico, presidente e admin. Link "Presença" na Área de Membros e no Painel Admin. |
+| `/turmas` | Quem liga contas e cuida das turmas: admin, presidente, diretores, Administrativo e Acadêmico. Acessos extras: admin, presidente e diretores. Link "Turmas" nos cabeçalhos. |
 | `/reunioes-internas` | Quem tem cargo e admin do painel; criar e editar, só diretor, presidente e admin. |
 | `/quadro/pessoas` | Admin, presidência e, na transição, admin do painel (`is_admin`). |
 | `/admin` | `is_admin` e presidente (tudo); quem tem cargo de Marketing, Acadêmico ou Administrativo (só a sua área); o cargo `admin` sozinho vê as três áreas e eixos. |
@@ -296,3 +297,55 @@ Mais regras: só tarefa **a fazer, em andamento ou em revisão**, e não arquiva
 **Tela:** o cartão mostra responsável, "Criada por" (ou "Repassada por"), e o prazo com destaque discreto: vencida e "vence hoje" em vermelho, "vence em até 3 dias" em dourado, o resto só a data. Há filtro por prazo (vencidas; vencidas e próximos 7 dias; sem prazo), ordem por prazo, o filtro por pessoa de antes, e o botão **Meus prazos** (minhas tarefas abertas vencidas ou que vencem em até 7 dias). O cartão aberto mostra o **Histórico** em linha do tempo. Regras da tela: `src/lib/permissoesTarefas.ts` (`candidatosAoRepasse`, espelho de `motivo_sem_repasse`) e `src/lib/prazos.ts`. Mudou no banco, mude lá.
 
 **Aplicar** (depois da TAR-02): `migrations/20261224000001_tar04_redistribuicao_prazos.sql`, depois `auditoria/tar-04-confirmar.sql` (5 linhas `ok = true`). Só acrescenta: duas colunas, um gatilho e duas funções; nada existente muda. Desfazer: `reversao/20261224000001_tar04_redistribuicao_prazos.sql` (os registros `repassar` já gravados ficam no histórico). Testes: `testes/40_repasse_tarefas.sql` (inclui colaborador repassando, pessoa de outra área e membro sem cargo).
+
+## Acesso por semestre: turmas e acessos extras (HIST-03 e HIST-04)
+
+Desenho e decisões: `Planejamentos/HIST-03-desenho.md`. Cada pessoa continua com a conta ao fim do semestre e vê só o conteúdo da turma dela, mais o conteúdo geral e o que for liberado como exceção.
+
+**O interruptor `acesso_config.filtro_ativo` nasce DESLIGADO.** Desligado, aplicar a migration não muda nada para ninguém (aulas, materiais e perfis seguem visíveis a todo logado). Liga-se em janeiro, depois de ligar as contas às turmas; desligar de novo é a reversão imediata (tela `/turmas`, aba Turmas, só admin e presidente).
+
+| Tabela | O que guarda |
+|---|---|
+| `turmas` | Um semestre (`codigo` "2026.2", início, fim, situação, `processo_id` do seletivo, opcional). A **turma atual é a de início mais recente**. Nascem 2026.1 (encerrada, vazia: ninguém recadastrado) e 2026.2. |
+| `turma_membros` | Conta ↔ turma, só chaves (`pessoa_id`, `turma_id`, `aprovado_id` opcional, `situacao` ativo/desligado). Veterano = duas linhas. Quem ligou e quando vêm do banco. |
+| `acessos_extras` | Libera a uma pessoa **uma** turma, **uma** aula ou **um** material (CHECK). Motivo obrigatório, validade opcional, revogar só marca `revogado_em` (nada se apaga). |
+| `acesso_config` | Uma linha: o interruptor. |
+| `aulas.turma_id`, `materiais.turma_id` | Turma do conteúdo. **Nulo = geral** (todo membro vê). `calendario` não tem turma (é público). |
+
+### Quem vê o quê (com o filtro ligado)
+
+| | Aulas e materiais ativos | Perfis (aba Membros) |
+|---|---|---|
+| Admin (`is_admin`), presidente, qualquer cargo (diretor, colaborador) | todas as turmas | todos |
+| Membro de uma ou mais turmas (ativo) | geral + turma(s) dele + acessos extras vigentes | ele, a própria(s) turma(s) e a diretoria (quem tem cargo) |
+| Membro `desligado` ou conta sem vínculo e sem cargo | só o geral + acessos extras | ele mesmo e a diretoria |
+| Visitante | nada | nada |
+
+As regras "Área vê/cria/altera/apaga" (PERM-05) não mudam: quem edita o Acadêmico continua vendo e editando tudo.
+
+| Ação | Quem |
+|---|---|
+| Criar e encerrar turma, ligar conta, classificar conteúdo por período | admin, presidente, qualquer diretor, Administrativo e Acadêmico (`lida_interno.gerencia_turmas`) |
+| Conceder e revogar acesso extra | admin, presidente e **todos os diretores**; colaborador não (`concede_acesso`) |
+| Ligar e desligar o filtro; apagar turma vazia | admin e presidente (`altera_filtro`) |
+
+### Regras do banco
+
+- `lida_interno.ve_conteudo(turma, tipo, item)` decide aulas e materiais; `lida_interno.ve_perfil(pessoa)` decide os perfis. Regras novas: "Membro vê aulas da turma", "Membro vê materiais da turma", "Perfis: própria turma ou cargo".
+- **A migration retira as regras antigas de leitura aberta** (`ativo = true` em aulas e materiais; `true` em profiles), achando-as pelo texto, não pelo nome (o nome da de `aulas` e a de `profiles` não estavam no repositório). Ela avisa quantas retirou. Se a confirmação mostrar `false` nas linhas 12 ou 13, ainda sobra uma regra aberta e o filtro não valeria: rode `auditoria/seg-02-consultas.sql` e retire a que sobrou.
+- `public.sugerir_vinculos(turma)`: pares conta × aprovado pelo nome (sem acento, sem "de/da"; palavras em comum ÷ palavras do conjunto, mínimo 40%). **Não usa e-mail**: o aprovado não tem e-mail, e nada foi importado. Só sugere; quem liga é uma pessoa, na tela.
+- `public.classificar_conteudo(tipo, turma, de, até)`: põe a turma em aulas ou materiais sem turma de um período. Vale o RLS de quem chama (só o Acadêmico e acima alteram).
+- Conta nova (função `manage-users`, campo `turma_id`) já nasce ligada à turma escolhida em Participantes. Se a ligação falhar, a conta fica criada e a resposta avisa.
+
+### Telas
+
+`/turmas` (abas Turmas, Ligar contas, Acessos extras); `FiltroTurma` nas abas de aulas e materiais da Área de Membros (quem tem cargo abre na turma atual, com "outras turmas" e "todas"; membro com uma turma só não vê o filtro); campo Turma nos formulários de aulas e materiais do Painel (padrão: turma atual; "Todas as turmas" = geral); coluna Turma nas listas. As regras da tela estão em `src/lib/turmas.ts` e repetem as do banco: mudou lá, mude aqui. O front funciona antes da migration (esconde o que depende dela).
+
+### Aplicar (ordem)
+
+1. `migrations/20261225000000_hist03_turmas.sql` (depois de PERM-05 e REU-01). Com o filtro desligado, nada muda.
+2. `auditoria/hist-03-confirmar.sql`: 13 linhas `ok = true`; a 14 (contas sem cargo e sem turma) só fica `true` depois de ligar as contas.
+3. Publicar a função: `supabase functions deploy manage-users`.
+4. Em `/turmas`: conferir o seletivo de cada turma, ligar as contas (sugestões por nome), classificar o conteúdo antigo por período. Em janeiro, ligar o filtro.
+
+Desfazer: `reversao/20261225000000_hist03_turmas.sql` (apaga turmas, vínculos e acessos extras; devolve a leitura aberta). Testes: `testes/50_hist03_turmas.sql`, chamado por `rodar.sh`.

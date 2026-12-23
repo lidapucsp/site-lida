@@ -7,6 +7,9 @@ import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useTurmas } from '@/hooks/useTurmas'
+import { turmaAtual } from '@/lib/turmas'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Loader2, Shield, ShieldOff, Pencil, Award, Plus, Trash2, AlertTriangle, Link2, RefreshCw, Mail } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
@@ -30,6 +33,9 @@ export function AdminParticipantes({ podeConcederAdmin = true }: { podeConcederA
   const [userDialog, setUserDialog] = useState(false)
   const [isCreating, setIsCreating] = useState(false)
   const [sendWelcomeEmail, setSendWelcomeEmail] = useState(false)
+  // HIST-03: turma em que a conta nova nasce ('' = sem turma)
+  const { turmas } = useTurmas()
+  const [turmaNova, setTurmaNova] = useState('')
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -207,6 +213,7 @@ export function AdminParticipantes({ podeConcederAdmin = true }: { podeConcederA
   const handleNewUser = () => {
     setEditingProfile(null)
     setSendWelcomeEmail(false)
+    setTurmaNova(turmaAtual(turmas)?.id ?? '')
     setFormData({
       email: '',
       password: '',
@@ -284,7 +291,8 @@ export function AdminParticipantes({ podeConcederAdmin = true }: { podeConcederA
               password: formData.password,
               username: formData.username.trim(),
               full_name: formData.full_name.trim() || null,
-              send_welcome_email: sendWelcomeEmail
+              send_welcome_email: sendWelcomeEmail,
+              turma_id: turmaNova || null
             })
           }
         )
@@ -714,6 +722,26 @@ export function AdminParticipantes({ podeConcederAdmin = true }: { podeConcederA
                 className="border-gold/30"
               />
             </div>
+
+            {!editingProfile && turmas.length > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="turma_nova">Turma</Label>
+                <Select value={turmaNova || 'nenhuma'} onValueChange={(v) => setTurmaNova(v === 'nenhuma' ? '' : v)}>
+                  <SelectTrigger id="turma_nova" className="border-gold/30">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {turmas.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.id === turmaAtual(turmas)?.id ? `${t.codigo} (atual)` : t.codigo}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value="nenhuma">Sem turma (só conteúdo geral)</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-navy-light">A conta já nasce com acesso ao conteúdo desta turma. Dá para mudar depois em Turmas.</p>
+              </div>
+            )}
 
             {!editingProfile && (
               <>

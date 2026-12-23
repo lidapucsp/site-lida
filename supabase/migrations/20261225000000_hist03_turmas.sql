@@ -209,7 +209,8 @@ returns trigger language plpgsql security definer set search_path = public, pg_t
 begin
   if tg_table_name = 'turma_membros' then
     if tg_op = 'INSERT' then
-      new.vinculado_por := auth.uid(); new.vinculado_em := now();
+      -- pelo navegador vale quem está logado; só a função manage-users (service role, sem auth.uid) informa quem ligou
+      new.vinculado_por := coalesce(auth.uid(), new.vinculado_por); new.vinculado_em := now();
     else
       -- só situação, observação e o aprovado podem mudar; quem e quando do vínculo ficam
       new.pessoa_id := old.pessoa_id; new.turma_id := old.turma_id;
