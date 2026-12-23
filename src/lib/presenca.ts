@@ -48,7 +48,12 @@ const dataBR = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')
 
 /** CSV (separador ";", com BOM, para o Excel em português abrir certo). */
 export function montarCsv(alunos: Aluno[], encontros: Encontro[], marcadas: Set<string>): string {
-  const celula = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
+  // Texto que o Excel leria como fórmula (= + - @ ou tab/CR no começo) ganha um apóstrofo na frente.
+  const celula = (v: string | number) => {
+    const t = String(v)
+    const seguro = /^[=+\-@\uFF20\t\r]/.test(t) ? `'${t}` : t
+    return `"${seguro.replace(/"/g, '""')}"`
+  }
   const cab = ['Nome', ...encontros.map((e) => `${e.titulo} (${dataBR(e.data)})`), 'Presenças', '%', 'Termo assinado']
   const linhas = alunos.map((a) => {
     const marcas = encontros.map((e) => marcadas.has(chave(a.aprovado_id, e.id)))

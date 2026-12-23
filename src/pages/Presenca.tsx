@@ -29,7 +29,7 @@ export default function Presenca() {
   const [turmaId, setTurmaId] = useState<string>()
   const turma = turmas.find((t) => t.id === (turmaId ?? turmas[0]?.id))
   const [inicioEscolhido, setInicioEscolhido] = useState<{ turma?: string; valor: string }>()
-  const inicio = inicioEscolhido?.turma === turma?.id ? inicioEscolhido!.valor : inicioPadrao(turma?.periodo)
+  const inicio = inicioEscolhido && inicioEscolhido.turma === turma?.id ? inicioEscolhido.valor : inicioPadrao(turma?.periodo)
   const [busca, setBusca] = useState('')
 
   const { alunos, encontros, marcadas, loading, error, alternar, alternarTermo, refetch } = usePresencaDaTurma(

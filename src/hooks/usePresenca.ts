@@ -93,9 +93,15 @@ export function usePresencaDaTurma(turmaId: string | undefined, inicio: string) 
       const trocar = (v: boolean) =>
         setAlunos((l) => l.map((a) => (a.aprovado_id === aprovado ? { ...a, termo_assinado: v } : a)))
       trocar(!atual)
-      const { error } = await supabase
-        .from('presenca_termos')
-        .upsert({ aprovado_id: aprovado, assinado: !atual }, { onConflict: 'aprovado_id' })
+      // Sem upsert: o do PostgREST também atualiza a chave, e o banco só libera a coluna "assinado".
+      const gravar = () =>
+        supabase.from('presenca_termos').update({ assinado: !atual }).eq('aprovado_id', aprovado).select('aprovado_id')
+      const primeira = await gravar()
+      let error = primeira.error
+      if (!error && (primeira.data ?? []).length === 0) {
+        ;({ error } = await supabase.from('presenca_termos').insert({ aprovado_id: aprovado, assinado: !atual }))
+        if (error?.code === '23505') ({ error } = await gravar())
+      }
       if (error) {
         console.error('[PRESENCA] Erro ao salvar termo:', error)
         trocar(atual)

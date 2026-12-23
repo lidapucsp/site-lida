@@ -66,12 +66,22 @@ select teste.id(a), c, ar from (values
 -- Dados de partida (como dono; limpa o que os outros testes deixaram): uma turma, dois aprovados, dois encontros
 delete from public.processos_seletivos;
 delete from public.calendario;
-insert into public.processos_seletivos (titulo, periodo, exibir_site) values ('Turma 2026.2', '2026.2', false);
-create table teste.turma as select id from public.processos_seletivos;
+insert into public.processos_seletivos (titulo, periodo, exibir_site) values ('Turma 2026.2', '2026.2', true), ('Turma oculta', '2026.2', false);
+create table teste.turma as select id from public.processos_seletivos where titulo = 'Turma 2026.2';
+create table teste.turma_oculta as select id from public.processos_seletivos where titulo = 'Turma oculta';
+grant select on teste.turma_oculta to authenticated;
 grant select on teste.turma to authenticated;
 insert into public.processo_seletivo_aprovados (processo_id, nome, ordem)
-  select id, n, o from public.processos_seletivos, (values ('Ana Teste', 1), ('Bia Teste', 2)) v(n, o);
-insert into public.calendario (titulo, data, categoria) values ('Aula 1', '2026-08-01', 'aula'), ('Oficina 1', '2026-08-08', 'oficina');
+  select id, n, o from public.processos_seletivos, (values ('Ana Teste', 1), ('Bia Teste', 2)) v(n, o) where titulo = 'Turma 2026.2';
+insert into public.processo_seletivo_aprovados (processo_id, nome, ordem)
+  select id, 'Carla Oculta', 1 from public.processos_seletivos where titulo = 'Turma oculta';
+insert into public.calendario (titulo, data, categoria, tipo) values
+  ('Aula 1', '2026-08-01', 'aula', 'Reunião'), ('Oficina 1', '2026-08-08', 'oficina', 'Reunião');
+insert into public.calendario (titulo, data, categoria, tipo, ativo) values
+  ('Evento 1', '2026-08-15', 'evento', 'Evento', true), ('Aula inativa', '2026-08-22', 'aula', 'Reunião', false),
+  ('Aula 2027', '2027-02-01', 'aula', 'Reunião', true), ('Aula do primeiro semestre', '2026-03-01', 'aula', 'Reunião', true);
+insert into public.calendario (titulo, data, categoria, tipo) values ('Reunião sem categoria', '2026-09-01', null, 'Reunião');
+insert into public.calendario (titulo, data, categoria, tipo) values ('Prazo sem categoria', '2026-09-02', null, 'Prazo');
 insert into public.presencas (aprovado_id, calendario_id) values (teste.apr('Bia Teste'), teste.enc('Aula 1'));
 grant select on all tables in schema public to authenticated;
 
@@ -148,17 +158,20 @@ select teste.como('admin');
 select teste.ok(teste.linhas($$ insert into public.presencas (aprovado_id, calendario_id) values (teste.apr('Bia Teste'), teste.enc('Oficina 1')) $$) = 1, 'admin (cargo) marca');
 select teste.como('admin_painel');
 select teste.ok(teste.linhas($$ delete from public.presencas where aprovado_id = teste.apr('Bia Teste') and calendario_id = teste.enc('Oficina 1') $$) = 1, 'admin do painel (is_admin, sem cargo) desmarca');
-select teste.ok((select count(*) from public.presenca_turmas()) = 1, 'admin do painel vê a turma');
+select teste.ok((select count(*) from public.presenca_turmas()) = 2, 'admin do painel vê a turma');
 
 -- ------------------------------------------------------------
 -- Termo assinado
 -- ------------------------------------------------------------
 select teste.como('col_adm');
-select teste.ok(teste.linhas($$ insert into public.presenca_termos (aprovado_id, assinado) values (teste.apr('Ana Teste'), true)
-  on conflict (aprovado_id) do update set assinado = excluded.assinado $$) = 1, 'colaborador do administrativo marca o termo');
+select teste.ok(teste.linhas($$ insert into public.presenca_termos (aprovado_id, assinado) values (teste.apr('Ana Teste'), true) $$) = 1, 'colaborador do administrativo marca o termo (insert)');
+-- a instrução exata que o upsert do PostgREST gera pede UPDATE da chave, que não é liberado: o site NÃO usa upsert
+select teste.nega($$ insert into public.presenca_termos (aprovado_id, assinado) values (teste.apr('Ana Teste'), false)
+  on conflict (aprovado_id) do update set aprovado_id = excluded.aprovado_id, assinado = excluded.assinado $$, 'upsert do PostgREST é negado (por isso o site separa insert e update)');
+select teste.nega($$ update public.presenca_termos set aprovado_id = teste.apr('Bia Teste') $$, 'ninguém troca a chave do termo');
 select teste.ok((select termo_assinado from public.presenca_alunos((select id from teste.turma)) where nome = 'Ana Teste'), 'a lista mostra o termo assinado');
-select teste.ok(teste.linhas($$ insert into public.presenca_termos (aprovado_id, assinado) values (teste.apr('Ana Teste'), false)
-  on conflict (aprovado_id) do update set assinado = excluded.assinado $$) = 1, 'desmarca o termo (upsert)');
+select teste.ok(teste.linhas($$ update public.presenca_termos set assinado = false where aprovado_id = teste.apr('Ana Teste') $$) = 1, 'desmarca o termo (update, como o site faz)');
+select teste.ok((select not assinado from public.presenca_termos where aprovado_id = teste.apr('Ana Teste')), 'termo ficou desmarcado');
 select teste.ok((select marcado_por from public.presenca_termos where aprovado_id = teste.apr('Ana Teste')) = teste.id('col_adm'), 'termo registra quem marcou');
 select teste.nega($$ update public.presenca_termos set marcado_por = null $$, 'ninguém altera o carimbo do termo');
 select teste.nega($$ delete from public.presenca_termos $$, 'ninguém apaga termo');
@@ -167,8 +180,33 @@ select teste.nega($$ insert into public.presenca_termos (aprovado_id, assinado) 
 select teste.ok(teste.linhas($$ update public.presenca_termos set assinado = true $$) = 0, 'marketing não altera termo');
 
 -- ------------------------------------------------------------
+-- Turma não publicada e encontros que não valem
+-- ------------------------------------------------------------
+select teste.como('col_acad');
+select teste.ok((select count(*) from public.presenca_turmas()) = 1, 'colaborador não vê a turma não publicada na lista');
+select teste.ok((select count(*) from public.presenca_alunos((select id from teste.turma_oculta))) = 0, 'colaborador não vê os nomes da turma não publicada');
+select teste.nega($$ insert into public.presencas (aprovado_id, calendario_id) values (teste.apr('Carla Oculta'), teste.enc('Aula 1')) $$, 'colaborador não marca aluno de turma não publicada', '22023');
+select teste.nega($$ insert into public.presenca_termos (aprovado_id, assinado) values (teste.apr('Carla Oculta'), true) $$, 'colaborador não marca termo de turma não publicada', '22023');
+select teste.nega($$ insert into public.presencas (aprovado_id, calendario_id) values (teste.apr('Bia Teste'), teste.enc('Evento 1')) $$, 'não marca presença em evento', '22023');
+select teste.nega($$ insert into public.presencas (aprovado_id, calendario_id) values (teste.apr('Bia Teste'), teste.enc('Aula inativa')) $$, 'não marca presença em encontro inativo', '22023');
+select teste.nega($$ insert into public.presencas (aprovado_id, calendario_id) values (teste.apr('Bia Teste'), teste.enc('Aula 2027')) $$, 'não marca presença em outro ano', '22023');
+select teste.nega($$ insert into public.presencas (aprovado_id, calendario_id) values (teste.apr('Bia Teste'), teste.enc('Aula do primeiro semestre')) $$, 'não marca presença em outro semestre', '22023');
+select teste.nega($$ insert into public.presencas (aprovado_id, calendario_id) values (teste.apr('Bia Teste'), teste.enc('Prazo sem categoria')) $$, 'sem categoria, prazo não conta como aula', '22023');
+select teste.ok(teste.linhas($$ insert into public.presencas (aprovado_id, calendario_id) values (teste.apr('Bia Teste'), teste.enc('Reunião sem categoria')) $$) = 1, 'sem categoria, reunião conta como aula');
+select teste.como('giovanna');
+select teste.ok((select count(*) from public.presenca_turmas()) = 2, 'presidente vê também a turma não publicada');
+select teste.ok((select count(*) from public.presenca_alunos((select id from teste.turma_oculta))) = 1, 'presidente vê os nomes da turma não publicada');
+select teste.ok(teste.linhas($$ insert into public.presencas (aprovado_id, calendario_id) values (teste.apr('Carla Oculta'), teste.enc('Aula 1')) $$) = 1, 'presidente marca em turma não publicada');
+select teste.como('admin');
+select teste.ok((select count(*) from public.presenca_turmas()) = 2, 'admin vê as duas turmas');
+select teste.como('admin_painel');
+select teste.ok((select count(*) from public.presenca_turmas()) = 2, 'is_admin vê as duas turmas');
+select teste.como('dir_mkt');
+select teste.ok((select count(*) from public.presenca_turmas()) = 1, 'diretor de marketing não vê a turma não publicada');
+
+-- ------------------------------------------------------------
 -- Nada de dado pessoal nas tabelas novas, e as antigas não ganharam acesso
 -- ------------------------------------------------------------
 select teste.como('dir_acad');
-select teste.ok((select count(*) from public.processo_seletivo_aprovados) = 0, 'a leitura da lista não abriu a tabela dos aprovados ao acadêmico');
+select teste.ok((select count(*) from public.processo_seletivo_aprovados where nome = 'Carla Oculta') = 0, 'a leitura da lista não abriu a tabela dos aprovados ao acadêmico');
 reset role;

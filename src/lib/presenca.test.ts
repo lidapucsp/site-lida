@@ -31,4 +31,20 @@ describe('presença', () => {
     expect(csv).toContain('"Ana ""A""";"Presente";"1";"100%";"Sim"')
     expect(csv).toContain('"Aula 1 (01/08/2026)"')
   })
+  it('CSV neutraliza fórmulas', () => {
+    const csv = montarCsv(
+      [
+        { aprovado_id: 'a', nome: '=HYPERLINK("x")', termo_assinado: false },
+        { aprovado_id: 'b', nome: '+1', termo_assinado: false },
+        { aprovado_id: 'c', nome: '-2', termo_assinado: false },
+        { aprovado_id: 'd', nome: '@x', termo_assinado: false },
+        { aprovado_id: 'e', nome: '\uFF20x', termo_assinado: false },
+      ],
+      [{ id: 'e1', titulo: '=1+1', data: '2026-08-01' }],
+      new Set(),
+    )
+    expect(csv).toContain('"\'=HYPERLINK(""x"")"')
+    for (const n of ['\'+1', '\'-2', '\'@x', '\'\uFF20x', '\'=1+1']) expect(csv).toContain(`"${n}`)
+    expect(csv).not.toMatch(/;"[=+@-]/)
+  })
 })

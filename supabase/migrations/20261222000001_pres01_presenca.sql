@@ -47,8 +47,17 @@ returns boolean language sql stable security definer set search_path = public, p
           or coalesce(public.is_admin(auth.uid()), false))
 $$;
 
-revoke all on function lida_interno.pode_ver_presenca(), lida_interno.pode_marcar_presenca() from public, anon;
-grant execute on function lida_interno.pode_ver_presenca(), lida_interno.pode_marcar_presenca() to authenticated;
+-- turma de processo seletivo NÃO publicado (exibir_site): só admin, presidente e is_admin
+create or replace function lida_interno.ve_turma_oculta()
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select auth.uid() is not null
+     and (lida_interno.eh_gestor_geral(auth.uid()) or coalesce(public.is_admin(auth.uid()), false))
+$$;
+
+revoke all on function lida_interno.pode_ver_presenca(), lida_interno.pode_marcar_presenca(),
+  lida_interno.ve_turma_oculta() from public, anon;
+grant execute on function lida_interno.pode_ver_presenca(), lida_interno.pode_marcar_presenca(),
+  lida_interno.ve_turma_oculta() to authenticated;
 
 -- ============================================================
 -- 2) Tabelas
@@ -93,6 +102,52 @@ create trigger presencas_carimbo before insert on public.presencas
 drop trigger if exists presenca_termos_carimbo on public.presenca_termos;
 create trigger presenca_termos_carimbo before insert or update on public.presenca_termos
   for each row execute function public.presenca_carimbo();
+
+-- Só vale presença em aula ou oficina ativa, da mesma época da turma (periodo "2026.2" = jul a dez de 2026),
+-- e de turma publicada (exceto para admin, presidente e is_admin). Roda com os direitos do dono para ler as tabelas.
+create or replace function public.presenca_valida()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_exibir boolean; v_periodo text; v_m text[];
+  v_ativo boolean; v_data date; v_categoria text; v_tipo text; v_sem integer;
+begin
+  select p.exibir_site, p.periodo into v_exibir, v_periodo
+    from public.processo_seletivo_aprovados a
+    join public.processos_seletivos p on p.id = a.processo_id
+   where a.id = new.aprovado_id;
+  if not found then return new; end if;  -- a chave estrangeira recusa
+  if v_exibir is not true and not lida_interno.ve_turma_oculta() then
+    raise exception 'Turma não publicada' using errcode = '22023';
+  end if;
+  if tg_table_name = 'presencas' then
+    select c.ativo, c.data::date, c.categoria, c.tipo into v_ativo, v_data, v_categoria, v_tipo
+      from public.calendario c where c.id = new.calendario_id;
+    if not found then return new; end if;
+    if v_ativo is not true then
+      raise exception 'Encontro inativo' using errcode = '22023';
+    end if;
+    if coalesce(v_categoria, case when v_tipo in ('Reunião', 'Estudo') then 'aula' else 'evento' end)
+       not in ('aula', 'oficina') then
+      raise exception 'Só aula ou oficina tem presença' using errcode = '22023';
+    end if;
+    v_m := regexp_match(v_periodo, '(\d{4})\D+([12])');
+    if v_m is not null then
+      v_sem := case when extract(month from v_data) <= 6 then 1 else 2 end;
+      if extract(year from v_data)::text <> v_m[1] or v_sem::text <> v_m[2] then
+        raise exception 'Encontro fora da época da turma' using errcode = '22023';
+      end if;
+    end if;
+  end if;
+  return new;
+end $$;
+revoke all on function public.presenca_valida() from public, anon;
+
+drop trigger if exists presencas_valida on public.presencas;
+create trigger presencas_valida before insert on public.presencas
+  for each row execute function public.presenca_valida();
+drop trigger if exists presenca_termos_valida on public.presenca_termos;
+create trigger presenca_termos_valida before insert on public.presenca_termos
+  for each row execute function public.presenca_valida();
 
 -- ============================================================
 -- 3) Regras de acesso (RLS)
@@ -144,6 +199,7 @@ begin
     select p.id, p.titulo::text, p.periodo::text, count(a.id)::integer
     from public.processos_seletivos p
     join public.processo_seletivo_aprovados a on a.processo_id = p.id
+    where p.exibir_site is true or lida_interno.ve_turma_oculta()
     group by p.id, p.titulo, p.periodo, p.created_at
     order by p.created_at desc nulls last, p.titulo;
 end $$;
@@ -160,6 +216,8 @@ begin
     from public.processo_seletivo_aprovados a
     left join public.presenca_termos t on t.aprovado_id = a.id
     where a.processo_id = p_processo
+      and (lida_interno.ve_turma_oculta()
+           or exists (select 1 from public.processos_seletivos p where p.id = a.processo_id and p.exibir_site is true))
     order by a.nome;
 end $$;
 

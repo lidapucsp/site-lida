@@ -5,7 +5,7 @@ create table public.eixos (id serial primary key, titulo text, ativo boolean not
 create table public.eventos (id serial primary key, titulo text, ativo boolean not null default true);
 create table public.publicacoes (id serial primary key, titulo text, ativo boolean not null default true);
 create table public.calendario (id uuid primary key default gen_random_uuid(), titulo text, ativo boolean not null default true,
-  data date, categoria text);
+  data date, categoria text, tipo text);
 create table public.membros (id serial primary key, titulo text, ativo boolean not null default true);
 create table public.aulas (id serial primary key, titulo text, ativo boolean not null default true);
 create table public.materiais (id serial primary key, titulo text, ativo boolean not null default true);

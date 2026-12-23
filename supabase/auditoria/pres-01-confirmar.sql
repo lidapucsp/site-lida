@@ -31,16 +31,26 @@ select * from (
      from pg_policies where schemaname = 'public' and tablename in ('presencas', 'presenca_termos'))
   union all
   select 6, 'as funções existem, protegidas, com search_path fixo; visitante não executa, logado executa',
-    (select count(*) = 4
+    (select count(*) = 5
        and bool_and(p.prosecdef and p.proconfig::text like '%search_path%'
                     and not has_function_privilege('anon', p.oid, 'execute')
                     and has_function_privilege('authenticated', p.oid, 'execute'))
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where (n.nspname = 'lida_interno' and p.proname in ('pode_ver_presenca', 'pode_marcar_presenca'))
+     where (n.nspname = 'lida_interno' and p.proname in ('pode_ver_presenca', 'pode_marcar_presenca', 've_turma_oculta'))
         or (n.nspname = 'public' and p.proname in ('presenca_turmas', 'presenca_alunos')))
   union all
   select 7, 'as tabelas guardam só chaves e carimbo: nenhuma coluna de nome, e-mail ou telefone',
     not exists (select 1 from information_schema.columns
                 where table_schema = 'public' and table_name in ('presencas', 'presenca_termos')
                   and column_name in ('nome', 'email', 'telefone', 'whatsapp'))
+  union all
+  select 8, 'gatilhos de validação (encontro, época, turma publicada) e de carimbo existem',
+    (select count(*) = 3 from pg_trigger where not tgisinternal
+       and tgname in ('presencas_valida', 'presenca_termos_valida', 'presencas_carimbo'))
+    and to_regprocedure('public.presenca_valida()') is not null
+  union all
+  select 9, 'o logado só atualiza a coluna assinado do termo (a chave não muda)',
+    (select array_agg(column_name::text) = array['assinado']
+     from information_schema.column_privileges
+     where table_name = 'presenca_termos' and grantee = 'authenticated' and privilege_type = 'UPDATE')
 ) t order by ordem;

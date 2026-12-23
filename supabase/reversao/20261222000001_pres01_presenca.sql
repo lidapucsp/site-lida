@@ -9,6 +9,8 @@ drop function if exists public.presenca_alunos(uuid);
 drop table if exists public.presencas;
 drop table if exists public.presenca_termos;
 drop function if exists public.presenca_carimbo();
+drop function if exists public.presenca_valida();
+drop function if exists lida_interno.ve_turma_oculta();
 drop function if exists lida_interno.pode_ver_presenca();
 drop function if exists lida_interno.pode_marcar_presenca();
 
