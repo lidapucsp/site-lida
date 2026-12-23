@@ -263,7 +263,6 @@ Quem marcou e quando são carimbados por um gatilho (o cliente não escolhe); o 
 
 Aplicar (depois de PERM-02 e SITE-07): `migrations/20261222000001_pres01_presenca.sql`, depois `auditoria/pres-01-confirmar.sql` (10 linhas `ok = true`). Desfazer: `reversao/20261222000001_pres01_presenca.sql` (apaga as presenças marcadas). Regras da tela em `src/lib/presenca.ts`: mudou lá no banco, mude aqui. Testes: `testes/30_presenca.sql`.
 
-<<<<<<< HEAD
 ## Defeitos menores da SEG-02 (SEG-04)
 
 Fórum, chat e entregas (recursos hoje desligados no site, mas o banco está ativo). Não mexe nas tabelas do sistema novo.
@@ -279,7 +278,7 @@ Fórum, chat e entregas (recursos hoje desligados no site, mas o banco está ati
 Aplicar (depois da SEG-02): `migrations/20261224000000_seg04_defeitos_menores.sql`, depois `auditoria/seg-04-confirmar.sql` (8 linhas `ok = true`). Desfazer: `reversao/20261224000000_seg04_defeitos_menores.sql` (atenção ao último passo: tira o chat do Realtime). Testes: `bash supabase/testes/rodar-seg04.sh` (PostgreSQL local; tabelas simuladas a partir do que a SEG-02 documenta, não da produção).
 
 Não mudou o schema (`src/types/database.ts` igual). O gatilho antigo do contador não está no repositório e continua no banco: não atrapalha, pois o novo roda por último e recalcula.
-=======
+
 ## Repasse de tarefas e prazos (TAR-04)
 
 **Repassar** = trocar o responsável de uma tarefa já aprovada, deixando registrado quem fez isso.
