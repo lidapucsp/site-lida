@@ -14,7 +14,7 @@ vi.mock('@/lib/supabase', () => {
       data: banco[tabela] ?? [],
       error: null,
     }) as never
-    for (const m of ['eq', 'gte', 'order', 'select']) resposta[m] = () => resposta
+    for (const m of ['eq', 'gte', 'lte', 'order', 'select']) resposta[m] = () => resposta
     return resposta
   }
   return {

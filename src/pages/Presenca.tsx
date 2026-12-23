@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useAuth } from '@/hooks/useAuth'
 import { useCargos } from '@/hooks/useCargos'
 import { usePresencaDaTurma, useTurmas } from '@/hooks/usePresenca'
-import { chave, inicioPadrao, montarCsv, normalizar, percentual, podeMarcarPresenca, podeVerPresenca } from '@/lib/presenca'
+import { chave, fimPadrao, inicioPadrao, montarCsv, normalizar, percentual, podeMarcarPresenca, podeVerPresenca } from '@/lib/presenca'
 import { Aviso, Carregando } from './quadro/Aviso'
 import { CabecalhoInterno } from './quadro/CabecalhoInterno'
 
@@ -29,12 +29,17 @@ export default function Presenca() {
   const [turmaId, setTurmaId] = useState<string>()
   const turma = turmas.find((t) => t.id === (turmaId ?? turmas[0]?.id))
   const [inicioEscolhido, setInicioEscolhido] = useState<{ turma?: string; valor: string }>()
-  const inicio = inicioEscolhido && inicioEscolhido.turma === turma?.id ? inicioEscolhido.valor : inicioPadrao(turma?.periodo)
+  const inicioDaEpoca = inicioPadrao(turma?.periodo)
+  const escolhido = inicioEscolhido && inicioEscolhido.turma === turma?.id ? inicioEscolhido.valor : inicioDaEpoca
+  // nunca antes do começo da época da turma: o banco recusa presença fora dela
+  const inicio = escolhido < inicioDaEpoca ? inicioDaEpoca : escolhido
+  const fim = fimPadrao(turma?.periodo)
   const [busca, setBusca] = useState('')
 
   const { alunos, encontros, marcadas, loading, error, alternar, alternarTermo, refetch } = usePresencaDaTurma(
     pode ? turma?.id : undefined,
     inicio,
+    fim,
   )
 
   useEffect(() => {
@@ -107,6 +112,8 @@ export default function Presenca() {
                 <Input
                   type="date"
                   value={inicio}
+                  min={inicioDaEpoca}
+                  max={fim ?? undefined}
                   onChange={(e) => e.target.value && setInicioEscolhido({ turma: turma.id, valor: e.target.value })}
                   className="mt-1 w-40 bg-white"
                 />

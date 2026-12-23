@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inicioPadrao, montarCsv, percentual, podeMarcarPresenca, podeVerPresenca } from './presenca'
+import { fimPadrao, inicioPadrao, mensagemDeErro, montarCsv, percentual, podeMarcarPresenca, podeVerPresenca } from './presenca'
 
 const cargo = (c: 'admin' | 'presidente' | 'diretor' | 'colaborador', area: string | null = null) =>
   ({ cargo: c, area_id: area }) as never
@@ -46,5 +46,14 @@ describe('presença', () => {
     expect(csv).toContain('"\'=HYPERLINK(""x"")"')
     for (const n of ['\'+1', '\'-2', '\'@x', '\'\uFF20x', '\'=1+1']) expect(csv).toContain(`"${n}`)
     expect(csv).not.toMatch(/;"[=+@-]/)
+  })
+  it('fim da época e mensagens de erro', () => {
+    expect(fimPadrao('2026.2')).toBe('2026-12-31')
+    expect(fimPadrao('2027.1')).toBe('2027-06-30')
+    expect(fimPadrao('sem período')).toBeNull()
+    expect(mensagemDeErro('22023', 'Encontro fora da época da turma')).toContain('outro semestre')
+    expect(mensagemDeErro('22023', 'Turma não publicada')).toContain('não foi publicada')
+    expect(mensagemDeErro('42501', undefined)).toContain('permissão')
+    expect(mensagemDeErro(undefined, undefined)).toContain('Tente de novo')
   })
 })

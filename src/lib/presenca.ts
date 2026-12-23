@@ -37,6 +37,25 @@ export function inicioPadrao(periodo: string | undefined): string {
   return `${m[1]}-${m[2] === '2' ? '07' : '01'}-01`
 }
 
+/** Fim da época da turma "2026.2" = 31/dez; "2026.1" = 30/jun. Mesma regra do gatilho presenca_valida. Sem período legível: sem fim. */
+export function fimPadrao(periodo: string | undefined): string | null {
+  const m = periodo?.match(/(\d{4})\D+([12])/)
+  if (!m) return null
+  return m[2] === '2' ? `${m[1]}-12-31` : `${m[1]}-06-30`
+}
+
+/** Mensagem para quando o banco recusa marcar (código 22023 = regra de época, turma ou encontro). */
+export function mensagemDeErro(codigo: string | undefined, texto: string | undefined): string {
+  if (codigo === '42501') return 'Você não tem permissão para marcar presença.'
+  if (codigo === '22023') {
+    if (texto?.includes('época')) return 'Esse encontro é de outro semestre: não vale para esta turma.'
+    if (texto?.includes('Turma')) return 'Esta turma ainda não foi publicada. Publique o processo seletivo para marcar.'
+    if (texto?.includes('inativo')) return 'Esse encontro está inativo no calendário.'
+    return 'Só aulas e oficinas ativas, da época da turma, têm presença.'
+  }
+  return 'Não foi possível salvar. Tente de novo.'
+}
+
 export const chave = (aprovado: string, encontro: string) => `${aprovado}|${encontro}`
 
 export const percentual = (parte: number, total: number) => (total === 0 ? 0 : Math.round((parte / total) * 100))

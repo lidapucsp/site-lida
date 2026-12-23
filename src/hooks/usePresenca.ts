@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { categoriaDe } from '@/lib/calendario'
-import { chave, type Aluno, type Encontro } from '@/lib/presenca'
+import { chave, mensagemDeErro, type Aluno, type Encontro } from '@/lib/presenca'
 import type { Database } from '@/types/database'
 
 type Turma = Database['public']['Functions']['presenca_turmas']['Returns'][number]
@@ -27,7 +27,7 @@ export function useTurmas() {
 }
 
 /** Alunos, encontros (aulas e oficinas desde `inicio`) e marcações da turma; marcar salva na hora. */
-export function usePresencaDaTurma(turmaId: string | undefined, inicio: string) {
+export function usePresencaDaTurma(turmaId: string | undefined, inicio: string, fim: string | null) {
   const [alunos, setAlunos] = useState<Aluno[]>([])
   const [encontros, setEncontros] = useState<Encontro[]>([])
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set())
@@ -37,9 +37,11 @@ export function usePresencaDaTurma(turmaId: string | undefined, inicio: string) 
   const carregar = useCallback(async () => {
     if (!turmaId) return
     setLoading(true)
+    let consulta = supabase.from('calendario').select('*').eq('ativo', true).gte('data', inicio)
+    if (fim) consulta = consulta.lte('data', fim)
     const [a, c, p] = await Promise.all([
       supabase.rpc('presenca_alunos', { p_processo: turmaId }),
-      supabase.from('calendario').select('*').eq('ativo', true).gte('data', inicio).order('data'),
+      consulta.order('data'),
       supabase.from('presencas').select('aprovado_id, calendario_id'),
     ])
     const erro = a.error ?? c.error ?? p.error
@@ -55,7 +57,7 @@ export function usePresencaDaTurma(turmaId: string | undefined, inicio: string) 
     const ids = new Set(lista.map((x) => x.aprovado_id))
     setMarcadas(new Set((p.data ?? []).filter((x) => ids.has(x.aprovado_id)).map((x) => chave(x.aprovado_id, x.calendario_id))))
     setLoading(false)
-  }, [turmaId, inicio])
+  }, [turmaId, inicio, fim])
 
   useEffect(() => {
     void carregar()
@@ -80,7 +82,7 @@ export function usePresencaDaTurma(turmaId: string | undefined, inicio: string) 
       if (error && !(error.code === '23505' && !estava)) {
         console.error('[PRESENCA] Erro ao salvar:', error)
         trocar(estava)
-        return error.code === '42501' ? 'Você não tem permissão para marcar presença.' : 'Não foi possível salvar. Tente de novo.'
+        return mensagemDeErro(error.code, error.message)
       }
       return null
     },
@@ -105,7 +107,7 @@ export function usePresencaDaTurma(turmaId: string | undefined, inicio: string) 
       if (error) {
         console.error('[PRESENCA] Erro ao salvar termo:', error)
         trocar(atual)
-        return 'Não foi possível salvar o termo. Tente de novo.'
+        return mensagemDeErro(error.code, error.message)
       }
       return null
     },
