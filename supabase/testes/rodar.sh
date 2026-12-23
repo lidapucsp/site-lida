@@ -27,6 +27,7 @@ M3=20261210000003_tar02_quadro_tarefas.sql
 M4=20261217000000_perm05_edicao_por_area.sql
 M5=20261222000000_reu01_reunioes_internas.sql
 M6=20261222000001_pres01_presenca.sql
+M7=20261223000000_reu02_participantes_encaminhamentos.sql
 
 echo "== Supabase simulado"
 sql -f "$RAIZ/testes/00_supabase_simulado.sql"
@@ -41,6 +42,7 @@ for _ in 1 2; do
   sql -f "$RAIZ/migrations/$M4" >/dev/null
   sql -f "$RAIZ/migrations/$M5" >/dev/null
   sql -f "$RAIZ/migrations/$M6" >/dev/null
+  sql -f "$RAIZ/migrations/$M7" >/dev/null
 done
 
 echo "== Consulta de confirmação (tudo deve ser t)"
@@ -105,7 +107,21 @@ if [ "$RESTO5" != "0" ]; then echo "A reversão PERM-05 deixou sobras ou tirou d
 sql -f "$RAIZ/migrations/$M4" >/dev/null
 echo "ok"
 
+echo "== REU-02: confirmação e reversão (tira só as colunas e a função novas)"
+sql -t -A -F ' | ' -f "$RAIZ/auditoria/reu-02-confirmar.sql" | tee /dev/stderr | grep -qv '| t$' && { echo "Confirmação REU-02 falhou"; exit 1; }
+sql -f "$RAIZ/reversao/$M7" >/dev/null
+RESTO8="$(sql -t -A <<'SQL'
+select (select count(*) from information_schema.columns where table_name = 'reunioes_internas' and column_name in ('participantes_ids', 'encaminhamentos_lista'))
+  + (select count(*) from pg_proc where proname = 'pessoas_para_reunioes')
+  + (select 1 - count(*) from information_schema.columns where table_name = 'reunioes_internas' and column_name = 'encaminhamentos')
+SQL
+)"
+if [ "$RESTO8" != "0" ]; then echo "A reversão REU-02 deixou sobras ou tirou demais: $RESTO8"; exit 1; fi
+sql -f "$RAIZ/migrations/$M7" >/dev/null
+echo "ok"
+
 echo "== REU-01: reversão tira só a tabela e as funções novas, e reaplicar funciona"
+sql -f "$RAIZ/reversao/$M7" >/dev/null
 sql -f "$RAIZ/reversao/$M5" >/dev/null
 RESTO6="$(sql -t -A <<'SQL'
 select (select count(*) from pg_class where relname = 'reunioes_internas')
@@ -115,6 +131,7 @@ SQL
 )"
 if [ "$RESTO6" != "0" ]; then echo "A reversão REU-01 deixou sobras ou tirou demais: $RESTO6"; exit 1; fi
 sql -f "$RAIZ/migrations/$M5" >/dev/null
+sql -f "$RAIZ/migrations/$M7" >/dev/null
 echo "ok"
 
 echo "== PRES-01: reversão remove só o que criou"
@@ -131,6 +148,7 @@ echo "ok"
 
 echo "== Reversão e reaplicação"
 sql -f "$RAIZ/reversao/$M6" >/dev/null
+sql -f "$RAIZ/reversao/$M7" >/dev/null
 sql -f "$RAIZ/reversao/$M5" >/dev/null
 sql -f "$RAIZ/reversao/$M4" >/dev/null
 sql -f "$RAIZ/reversao/$M3" >/dev/null
@@ -147,6 +165,7 @@ sql -f "$RAIZ/migrations/$M3" >/dev/null
 sql -f "$RAIZ/migrations/$M4" >/dev/null
 sql -f "$RAIZ/migrations/$M5" >/dev/null
 sql -f "$RAIZ/migrations/$M6" >/dev/null
+sql -f "$RAIZ/migrations/$M7" >/dev/null
 echo "ok"
 
 echo "== Regras por cargo (quadro)"

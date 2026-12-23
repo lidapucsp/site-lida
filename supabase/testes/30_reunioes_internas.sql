@@ -145,3 +145,38 @@ select teste.como('giovanna');
 select teste.ok(teste.pq($$ delete from public.reunioes_internas where restrita $$) = 2, 'presidente apaga as restritas');
 reset role;
 select teste.ok((select count(*) from public.reunioes_internas) = 2, 'sobraram a aberta e a com anexos (as restritas foram apagadas)');
+
+-- ============================================================ REU-02: participantes e encaminhamentos
+set role anon;
+select teste.nega($$ select * from public.pessoas_para_reunioes() $$, 'visitante não lista pessoas');
+reset role;
+set role authenticated;
+
+select teste.como('membro');
+select teste.ok((select count(*) from public.pessoas_para_reunioes()) = 0, 'sem cargo: a lista de pessoas vem vazia');
+select teste.como('col_acad');
+select teste.ok((select count(*) from public.pessoas_para_reunioes()) = (select count(*) from public.profiles), 'colaborador lista as pessoas');
+select teste.ok((select count(*) from public.pessoas_para_reunioes() where nome = 'dir_mkt') >= 1, 'a lista traz o nome');
+select teste.ok((select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'profiles') > 0
+  and (select count(*) from jsonb_object_keys(to_jsonb((select p from public.pessoas_para_reunioes() p limit 1)))) = 2, 'a lista traz só id e nome');
+select teste.nega($$ insert into public.reunioes_internas (data, titulo, participantes_ids) values ('2026-12-20', 'x', array[teste.id('membro')]) $$, 'colaborador não grava participantes');
+select teste.ok(teste.pq($$ update public.reunioes_internas set encaminhamentos_lista = '[{"quem_id":null,"quem_nome":"Ana","o_que":"x","ate_quando":null}]' $$) = 0, 'colaborador não grava encaminhamentos');
+select teste.como('admin_painel');
+select teste.ok((select count(*) from public.pessoas_para_reunioes()) > 0, 'admin do painel sem cargo lista as pessoas');
+
+select teste.como('dir_mkt');
+select teste.ok(teste.linhas($$ insert into public.reunioes_internas (data, titulo, participantes_ids, encaminhamentos_lista) values ('2026-12-20', 'Com pessoas', array[teste.id('col_acad'), teste.id('dir_acad')],
+  '[{"quem_id":null,"quem_nome":"Fulano externo","o_que":"Enviar o ofício","ate_quando":"2026-12-30"},
+    {"quem_id":"11111111-1111-1111-1111-111111111111","quem_nome":"","o_que":"Reservar sala","ate_quando":null}]') $$) = 1, 'diretor grava participantes por id e encaminhamentos estruturados');
+select teste.ok(teste.pq($$ update public.reunioes_internas set encaminhamentos = 'texto antigo' where titulo = 'Com pessoas' $$) = 1, 'o texto antigo continua gravável');
+select teste.nega($$ insert into public.reunioes_internas (data, titulo, encaminhamentos_lista) values ('2026-12-21', 'x', '{"a":1}') $$, 'encaminhamentos precisam ser lista', '23514');
+select teste.nega($$ insert into public.reunioes_internas (data, titulo, encaminhamentos_lista) values ('2026-12-21', 'x', '["texto solto"]') $$, 'linha de encaminhamento precisa ser objeto', '23514');
+select teste.nega($$ insert into public.reunioes_internas (data, titulo, encaminhamentos_lista) values ('2026-12-21', 'x', '[{"quem_id":null,"quem_nome":"Ana","o_que":"","ate_quando":null}]') $$, 'encaminhamento sem o que fazer é recusado', '23514');
+select teste.nega($$ insert into public.reunioes_internas (data, titulo, encaminhamentos_lista) values ('2026-12-21', 'x', '[{"quem_id":null,"quem_nome":"","o_que":"x","ate_quando":null}]') $$, 'encaminhamento sem responsável é recusado', '23514');
+select teste.nega($$ insert into public.reunioes_internas (data, titulo, encaminhamentos_lista) values ('2026-12-21', 'x', '[{"quem_id":null,"quem_nome":"Ana","o_que":"x","ate_quando":"amanhã"}]') $$, 'prazo que não é data é recusado', '23514');
+select teste.nega($$ insert into public.reunioes_internas (data, titulo, encaminhamentos_lista) values ('2026-12-21', 'x', '[{"quem_id":"não-é-uuid","quem_nome":"","o_que":"x","ate_quando":null}]') $$, 'responsável com id inválido é recusado', '23514');
+select teste.nega($$ insert into public.reunioes_internas (data, titulo, encaminhamentos_lista) values ('2026-12-21', 'x', '[{"quem_id":null,"o_que":"x","ate_quando":null}]') $$, 'linha sem os 4 campos é recusada', '23514');
+select teste.nega($$ insert into public.reunioes_internas (data, titulo, encaminhamentos_lista) values ('2026-12-21', 'x', '[{"quem_id":null,"quem_nome":"Ana","o_que":5,"ate_quando":null}]') $$, 'o que fazer que não é texto é recusado', '23514');
+select teste.como('giovanna');
+select teste.ok(teste.pq($$ delete from public.reunioes_internas where titulo = 'Com pessoas' $$) = 1, 'presidente apaga a reunião com pessoas');
+reset role;

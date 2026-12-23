@@ -3,13 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
 import {
-  anexosValidos, filtrarReunioes, podeApagarReunioes, podeEditarReunioes, podeVerReunioes, trechoDaBusca, urlSegura, type Reuniao,
+  anexosValidos, buscarPessoas, encaminhamentosValidos, filtrarReunioes, podeApagarReunioes, podeEditarReunioes, podeVerReunioes, trechoDaBusca, urlSegura, type Reuniao,
 } from './reunioes'
 
 const c = (cargo: 'admin' | 'presidente' | 'diretor' | 'colaborador') => ({ cargo })
 const r = (extra: Partial<Reuniao>): Reuniao => ({
   id: '1', data: '2026-12-01', titulo: 'Reunião geral', participantes: '', pauta: '', ata: '', transcricao: '',
-  encaminhamentos: '', anexos: [], restrita: false, arquivada_em: null, criado_por: null,
+  encaminhamentos: '', encaminhamentos_lista: [], participantes_ids: [], anexos: [], restrita: false, arquivada_em: null, criado_por: null,
   created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-01T10:00:00Z', ...extra,
 })
 
@@ -64,5 +64,30 @@ describe('links de anexo', () => {
   it('descarta anexo mal formado vindo do banco', () => {
     expect(anexosValidos([{ titulo: 'Ata', url: 'https://a.com' }, { url: 'javascript:1' }, 'x', null])).toEqual([{ titulo: 'Ata', url: 'https://a.com/' }])
     expect(anexosValidos({})).toEqual([])
+  })
+})
+
+describe('pessoas e encaminhamentos (REU-02)', () => {
+  const pessoas = [{ id: '1', nome: 'Gilberto Souza' }, { id: '2', nome: 'Ana Gil' }, { id: '3', nome: 'Bia Lima' }]
+  it('"gil" acha todo nome que contém gil, sem acento nem maiúscula, e tira quem já foi escolhido', () => {
+    expect(buscarPessoas(pessoas, 'GIL').map((p) => p.id)).toEqual(['1', '2'])
+    expect(buscarPessoas(pessoas, 'gil', ['1']).map((p) => p.id)).toEqual(['2'])
+    expect(buscarPessoas(pessoas, 'zzz')).toEqual([])
+  })
+  it('descarta encaminhamento mal formado vindo do banco', () => {
+    expect(encaminhamentosValidos([
+      { quem_id: null, quem_nome: 'Ana', o_que: 'Enviar ofício', ate_quando: '2026-12-30' },
+      { quem_id: '1', quem_nome: '', o_que: 'Reservar sala', ate_quando: null },
+      { quem_id: null, quem_nome: '', o_que: 'sem responsável', ate_quando: null },
+      { quem_id: null, quem_nome: 'X', o_que: '  ', ate_quando: null },
+      'solto',
+    ])).toHaveLength(2)
+    expect(encaminhamentosValidos('x')).toEqual([])
+  })
+  it('a busca acha texto de encaminhamento', () => {
+    const base = { id: '1', data: '2026-12-01', titulo: 'T', participantes: '', pauta: '', ata: '', transcricao: '', encaminhamentos: '',
+      participantes_ids: [], anexos: [], restrita: false, arquivada_em: null, criado_por: null, created_at: '', updated_at: '' }
+    const lista = [{ ...base, encaminhamentos_lista: [{ quem_id: null, quem_nome: 'Carla', o_que: 'Revisar o estatuto', ate_quando: null }] }]
+    expect(filtrarReunioes(lista, 'estatuto', false)).toHaveLength(1)
   })
 })

@@ -26,6 +26,14 @@ export type AcaoTarefa =
   | 'recusar_pedido'
   | 'reenviar'
 
+/** Uma linha de encaminhamento: quem (pessoa cadastrada OU nome digitado), o quê, até quando. */
+export interface EncaminhamentoReuniao {
+  quem_id: string | null
+  quem_nome: string
+  o_que: string
+  ate_quando: string | null
+}
+
 export interface Database {
   public: {
     Tables: {
@@ -1362,7 +1370,10 @@ export interface Database {
           pauta: string
           ata: string
           transcricao: string
+          /** Texto antigo (antes da REU-02): só é mostrado se tiver conteúdo. */
           encaminhamentos: string
+          encaminhamentos_lista: EncaminhamentoReuniao[]
+          participantes_ids: string[]
           anexos: { titulo: string; url: string }[]
           restrita: boolean
           arquivada_em: string | null
@@ -1378,6 +1389,8 @@ export interface Database {
           ata?: string
           transcricao?: string
           encaminhamentos?: string
+          encaminhamentos_lista?: EncaminhamentoReuniao[]
+          participantes_ids?: string[]
           anexos?: { titulo: string; url: string }[]
           restrita?: boolean
           arquivada_em?: string | null
@@ -1390,6 +1403,8 @@ export interface Database {
           ata?: string
           transcricao?: string
           encaminhamentos?: string
+          encaminhamentos_lista?: EncaminhamentoReuniao[]
+          participantes_ids?: string[]
           anexos?: { titulo: string; url: string }[]
           restrita?: boolean
           arquivada_em?: string | null
@@ -1445,6 +1460,11 @@ export interface Database {
       [_ in never]: never
     }
     Functions: {
+      // REU-02: id e nome de quem tem cadastro, só para quem tem cargo
+      pessoas_para_reunioes: {
+        Args: Record<string, never>
+        Returns: { id: string; nome: string }[]
+      }
       // PRES-01: leitura da turma (só nomes), para quem pode ver a presença
       presenca_turmas: {
         Args: Record<string, never>
