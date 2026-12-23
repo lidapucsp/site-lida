@@ -1,243 +1,130 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts'
 import { corsHeaders, jsonResponse, requireAdmin } from '../_shared/auth.ts'
-import { escapeHtml, umaLinha } from '../_shared/html.ts'
+import { lerConfig, tratarEnvio, type DepsEnvio, type RegistroEnvio, type Smtp } from '../_shared/envioEmail.ts'
+import { URL_SITE_PADRAO } from '../_shared/emailModelos.ts'
 
-
-interface EmailRequest {
-  assunto: string
-  mensagem: string
-}
+// MAIL-02: envio de e-mail com modelos, em lotes. Quem chama é conferido por requireAdmin (admin ou presidente);
+// destinatários, conteúdo e limites são decididos AQUI, nunca pelo navegador.
+// Segredos/configuração (todos opcionais, menos os dois primeiros): ver docs/emails/MAIL-02.md
+//   GMAIL_EMAIL, GMAIL_PASSWORD, EMAIL_CONTATO, EMAIL_REPLY_TO, SITE_URL, URL_LINKEDIN_LIDA,
+//   EMAIL_TETO_POR_ENVIO, EMAIL_TETO_DIARIO, EMAIL_TAMANHO_LOTE, EMAIL_PAUSA_MS, EMAIL_TENTATIVAS, EMAIL_ORCAMENTO_MS
 
 serve(async (req) => {
-  // Handle CORS preflight
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders })
-  }
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  if (req.method !== 'POST') return jsonResponse({ success: false, error: 'Método não permitido' }, 405)
 
   try {
-    // Só admin autenticado pode enviar comunicados
     const auth = await requireAdmin(req)
     if (auth.response) return auth.response
+    const { user, supabaseAdmin } = auth
 
-    const { assunto, mensagem }: EmailRequest = await req.json()
-
-    if (typeof assunto !== 'string' || typeof mensagem !== 'string' || !assunto || !mensagem) {
-      return new Response(
-        JSON.stringify({ success: false, error: 'Assunto e mensagem são obrigatórios' }),
-        {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          status: 400
-        }
-      )
-    }
-    
-    // Pegar credenciais
     const GMAIL_EMAIL = Deno.env.get('GMAIL_EMAIL')
     const GMAIL_PASSWORD = Deno.env.get('GMAIL_PASSWORD')
-    const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
-    const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-
     if (!GMAIL_EMAIL || !GMAIL_PASSWORD) {
-      return new Response(
-        JSON.stringify({ success: false, error: 'Envio de email indisponível' }),
-        {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          status: 500
-        }
-      )
+      return jsonResponse({ success: false, error: 'Envio de email indisponível' }, 500)
     }
 
-    // Buscar todos os usuários usando Auth Admin API. A API é paginada (50 por
-    // padrão): pede página por página até vir uma vazia
-    const emails: string[] = []
+    let body: unknown
+    try { body = await req.json() } catch { return jsonResponse({ success: false, error: 'Corpo inválido' }, 400) }
 
-    for (let page = 1; ; page++) {
-      const usersResponse = await fetch(
-        `${SUPABASE_URL}/auth/v1/admin/users?page=${page}&per_page=1000`,
-        {
-          headers: {
-            'apikey': SUPABASE_SERVICE_ROLE_KEY,
-            'Authorization': `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
-          }
-        }
-      )
+    const config = lerConfig((k) => Deno.env.get(k))
+    const replyTo = Deno.env.get('EMAIL_REPLY_TO') || undefined
 
-      // Falha em qualquer página cancela tudo, para não enviar só para parte da lista
-      if (!usersResponse.ok) {
-        return new Response(
-          JSON.stringify({ success: false, error: 'Failed to fetch users' }),
-          {
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-            status: 500
-          }
-        )
-      }
-
-      const { users } = await usersResponse.json()
-      if (users.length === 0) break
-
-      emails.push(
-        ...users
-          .map((user: any) => user.email)
-          .filter((email: string | null) => email)
-      )
-    }
-
-    if (emails.length === 0) {
-      return new Response(
-        JSON.stringify({ success: false, error: 'No recipients found' }),
-        {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          status: 400
-        }
-      )
-    }
-
-    // Configurar cliente SMTP do Gmail
-    const client = new SMTPClient({
-      connection: {
-        hostname: 'smtp.gmail.com',
-        port: 465,
-        tls: true,
-        auth: {
-          username: GMAIL_EMAIL!,
-          password: GMAIL_PASSWORD!,
-        },
-      },
+    // Uma conexão SMTP por chamada (cada chamada é um lote pequeno)
+    const cliente = new SMTPClient({
+      connection: { hostname: 'smtp.gmail.com', port: 465, tls: true, auth: { username: GMAIL_EMAIL, password: GMAIL_PASSWORD } },
     })
-
-    // HTML do email
-    const htmlContent = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <style>
-            body {
-              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-              line-height: 1.6;
-              color: #1e3a5f;
-              max-width: 600px;
-              margin: 0 auto;
-              padding: 20px;
-            }
-            .header {
-              background: linear-gradient(135deg, #1e3a5f 0%, #2c5282 100%);
-              color: #f5f1e8;
-              padding: 30px 20px;
-              border-radius: 8px 8px 0 0;
-              text-align: center;
-            }
-            .content {
-              background: #ffffff;
-              padding: 30px;
-              border: 1px solid #e5e7eb;
-              border-top: none;
-            }
-            .message {
-              white-space: pre-wrap;
-              margin: 20px 0;
-            }
-            .footer {
-              background: #f5f1e8;
-              padding: 20px;
-              border-radius: 0 0 8px 8px;
-              text-align: center;
-              font-size: 12px;
-              color: #6b7280;
-              border: 1px solid #e5e7eb;
-              border-top: none;
-            }
-            .logo {
-              font-size: 24px;
-              font-weight: bold;
-              margin-bottom: 10px;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div class="logo">LIDA - PUC-SP</div>
-            <p style="margin: 0; opacity: 0.9;">Laboratório de Inteligência Artificial Aplicada no Direito</p>
-          </div>
-          <div class="content">
-            <div class="message">${escapeHtml(mensagem).replace(/\n/g, '<br>')}</div>
-          </div>
-          <div class="footer">
-            <p style="margin: 0 0 5px 0;">—</p>
-            <p style="margin: 0;">Este email foi enviado pelo LIDA - PUC-SP</p>
-            <p style="margin: 5px 0 0 0;">${GMAIL_EMAIL}</p>
-          </div>
-        </body>
-      </html>
-    `
-
-    // Enviar email para cada destinatário
-    const errors: string[] = []
-    let successCount = 0
-
-    for (const email of emails) {
-      try {
-        await client.send({
+    const smtp: Smtp = {
+      async enviar({ para, assunto, texto, html }) {
+        await cliente.send({
           from: `LIDA PUC-SP <${GMAIL_EMAIL}>`,
-          to: email,
-          subject: umaLinha(assunto),
-          content: mensagem,
-          html: htmlContent,
+          to: para,
+          subject: assunto,
+          content: texto,
+          html,
+          ...(replyTo ? { replyTo } : {}),
         })
-        successCount++
-      } catch (error: any) {
-        errors.push(`${email}: ${error.message}`)
-      }
+      },
     }
 
-    await client.close()
+    const deps: DepsEnvio = {
+      userId: user.id,
+      userEmail: user.email ?? null,
+      userNome: (user.user_metadata?.full_name as string | undefined) ?? null,
+      config,
+      ctx: {
+        urlSite: Deno.env.get('SITE_URL') || URL_SITE_PADRAO,
+        emailContato: Deno.env.get('EMAIL_CONTATO') || GMAIL_EMAIL,
+        urlLinkedinLida: Deno.env.get('URL_LINKEDIN_LIDA') || undefined,
+      },
+      smtp,
 
-    // Registrar comunicado no banco de dados via REST API
-    const status = errors.length === 0 ? 'enviado' 
-      : successCount === 0 ? 'falha' 
-      : 'parcial'
-
-    await fetch(
-      `${SUPABASE_URL}/rest/v1/comunicados`,
-      {
-        method: 'POST',
-        headers: {
-          'apikey': SUPABASE_SERVICE_ROLE_KEY,
-          'Authorization': `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-          'Content-Type': 'application/json',
-          'Prefer': 'return=minimal'
-        },
-        body: JSON.stringify({
-          assunto,
-          mensagem,
-          enviado_por: auth.user.id,
-          destinatarios: emails,
-          status
-        })
-      }
-    )
-
-    if (errors.length > 0) console.error('[send-email] Falhas no envio:', errors)
-
-    return new Response(
-      JSON.stringify({
-        success: true,
-        message: `Email enviado para ${successCount} de ${emails.length} destinatário(s)`,
-        data: {
-          total: emails.length,
-          success: successCount,
-          failed: errors.length
+      // Todas as contas com e-mail. A API do Auth é paginada: pede página por página até vir uma vazia.
+      // Falha em qualquer página cancela tudo, para não enviar só para parte da lista.
+      async listarUsuarios() {
+        const out: { id: string; email: string | null; nome: string | null }[] = []
+        for (let page = 1; page <= 50; page++) {
+          const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 })
+          if (error) throw new Error('Falha ao listar usuários')
+          if (!data.users.length) break
+          for (const u of data.users) {
+            out.push({ id: u.id, email: u.email ?? null, nome: (u.user_metadata?.full_name as string | undefined) ?? null })
+          }
         }
-      }),
-      {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 200
-      }
-    )
+        const { data: perfis, error } = await supabaseAdmin.from('profiles').select('id, full_name')
+        if (error) throw new Error('Falha ao ler perfis')
+        const nomes = new Map((perfis ?? []).map((p: { id: string; full_name: string | null }) => [p.id, p.full_name]))
+        return out.map((u) => ({ ...u, nome: nomes.get(u.id) ?? u.nome }))
+      },
+
+      async pessoasComCargo(cargo, areaId) {
+        let q = supabaseAdmin.from('pessoas_cargos').select('pessoa_id').eq('cargo', cargo)
+        if (areaId) q = q.eq('area_id', areaId)
+        const { data, error } = await q
+        if (error) throw new Error('Falha ao ler cargos')
+        return (data ?? []).map((r: { pessoa_id: string }) => r.pessoa_id)
+      },
+
+      async enviadosNasUltimas24h() {
+        const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
+        const { data, error } = await supabaseAdmin.from('envios_email').select('enviados').gte('criado_em', desde)
+        if (error) throw new Error('Falha ao ler o log de envios')
+        return (data ?? []).reduce((s: number, r: { enviados: number }) => s + (r.enviados ?? 0), 0)
+      },
+
+      async criarEnvio(r) {
+        const { data, error } = await supabaseAdmin.from('envios_email').insert(r).select('id').single()
+        if (error || !data) throw new Error('Falha ao registrar o envio')
+        return data.id as string
+      },
+
+      async carregarEnvio(id) {
+        const { data, error } = await supabaseAdmin.from('envios_email').select('*').eq('id', id).maybeSingle()
+        if (error) throw new Error('Falha ao ler o envio')
+        return (data as RegistroEnvio | null) ?? null
+      },
+
+      async atualizarEnvio(id, esperado, patch) {
+        const { data, error } = await supabaseAdmin
+          .from('envios_email')
+          .update({ ...patch, atualizado_em: new Date().toISOString() })
+          .eq('id', id)
+          .eq('processados', esperado)
+          .select('id')
+        if (error) throw new Error('Falha ao gravar o progresso')
+        return (data ?? []).length === 1
+      },
+    }
+
+    try {
+      const r = await tratarEnvio(body, deps)
+      return jsonResponse(r.corpo, r.status)
+    } finally {
+      try { await cliente.close() } catch { /* conexão já fechada */ }
+    }
   } catch (error) {
+    // Nunca devolve a mensagem interna ao navegador
     console.error('[send-email]', error)
     return jsonResponse({ success: false, error: 'Erro ao enviar comunicado' }, 500)
   }
