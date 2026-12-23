@@ -34,6 +34,7 @@ const Quadro = lazy(() => import("./pages/quadro/Quadro"));
 const Pessoas = lazy(() => import("./pages/quadro/Pessoas"));
 const Presenca = lazy(() => import("./pages/Presenca"));
 const Turmas = lazy(() => import("./pages/Turmas"));
+const VerificarCertificado = lazy(() => import("./pages/VerificarCertificado"));
 const ReunioesInternas = lazy(() => import("./pages/reunioes/ReunioesInternas"));
 const ReuniaoDetalhe = lazy(() => import("./pages/reunioes/ReuniaoDetalhe"));
 
@@ -60,6 +61,7 @@ const App = () => (
           <Route path="/privacidade" element={<Privacidade />} />
           <Route path="/cookies" element={<Cookies />} />
           <Route path="/termos" element={<Termos />} />
+          <Route path="/verificar/:codigo" element={<Suspense fallback={null}><VerificarCertificado /></Suspense>} />
           <Route path="/login" element={<Login />} />
           <Route path="/esqueci-senha" element={<EsqueciSenha />} />
           <Route path="/redefinir-senha" element={<RedefinirSenha />} />
