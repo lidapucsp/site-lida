@@ -1,5 +1,5 @@
 -- PRES-01: confere a migration 20261222000001_pres01_presenca.sql. SOMENTE LEITURA.
--- Todas as linhas devem mostrar ok = true.
+-- Todas as linhas devem mostrar ok = true. (Depois do DOC-01a, as regras do termo usam pode_gerir_termos.)
 select * from (
   select 1 as ordem, 'as 2 tabelas existem com RLS ligada' as item,
     (select count(*) = 2 and bool_and(c.relrowsecurity)
@@ -22,12 +22,12 @@ select * from (
   union all
   select 4, 'as 6 regras existem, só para logados, e usam as funções de cargo',
     (select count(*) = 6 and bool_and(roles = '{authenticated}'
-        and coalesce(qual, with_check) like '%pode_%_presenca%')
+        and coalesce(qual, with_check) ~ 'pode_(ver_presenca|marcar_presenca|gerir_termos)')
      from pg_policies where schemaname = 'public' and tablename in ('presencas', 'presenca_termos'))
   union all
   select 5, 'ver usa pode_ver_presenca; marcar e desmarcar usam pode_marcar_presenca',
-    (select bool_and(case when cmd = 'SELECT' then qual like '%pode_ver_presenca%'
-                          else coalesce(qual, with_check) like '%pode_marcar_presenca%' end)
+    (select bool_and(case when cmd = 'SELECT' then qual ~ 'pode_(ver_presenca|gerir_termos)'
+                          else coalesce(qual, with_check) ~ 'pode_(marcar_presenca|gerir_termos)' end)
      from pg_policies where schemaname = 'public' and tablename in ('presencas', 'presenca_termos'))
   union all
   select 6, 'as funções existem, protegidas, com search_path fixo; visitante não executa, logado executa',

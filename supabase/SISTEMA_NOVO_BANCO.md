@@ -418,3 +418,21 @@ Direção da área da tarefa, presidência e admin podem **avisar o responsável
 **No banco** (migration `20261227000001_tar07_aviso_email.sql`, sem tabela nova): `pode_avisar_tarefa(tarefa)` (logado: "posso?" e por quê, sem devolver o e-mail), `reservar_aviso_tarefa(pessoa, tarefa)` e `cancelar_aviso_tarefa(historico)` (**só `service_role`**). Regras: tarefa a fazer/em andamento/revisão, não arquivada, com responsável diferente de quem avisa, conta do responsável com e-mail válido (`auth.users.email`) e **no máximo 1 aviso por tarefa+responsável a cada 10 minutos**. O aviso fica no `quadro_tarefas_historico` (`acao = 'avisar_email'`, `autor_id` = quem avisou, `responsavel_id` = quem recebeu); se o e-mail não sai, a reserva é apagada.
 
 **Aplicar:** a migration (depois de TAR-02 e MAIL-02), `auditoria/tar-07-confirmar.sql` (4 linhas `ok = true`), publicar `send-email`. Desfazer: `reversao/20261227000001_tar07_aviso_email.sql`. Testes: `testes/40_tar07_aviso.sql`, `src/lib/avisoTarefa.test.ts`, `src/pages/quadro/Quadro.test.tsx`. Detalhes de uso: `docs/emails/TAR-07.md`.
+
+## Termos de adesão assinados (DOC-01a)
+
+Checklist de quem entregou o termo e quem falta, por turma, na tela `/termos-de-adesao` (atalho "Termos de adesão" nos cabeçalhos). O **termo continua no Drive privado**; o site guarda só o estado, o link e quem mudou. Não há tabela nova: reaproveita `presenca_termos` (PRES-01), que ganhou 3 colunas.
+
+| Coluna | Para quê |
+|---|---|
+| `estado` | `pendente` (padrão), `entregue` ou `dispensado`. `assinado` (usado na Presença) é sempre `estado = 'entregue'`: um gatilho mantém os dois de acordo, então a caixa "termo assinado" da Presença continua funcionando. |
+| `entregue_em` | Data (fuso de São Paulo) em que passou a entregue. Preenchida pelo banco. |
+| `dispensa_motivo` | Obrigatório (3 a 300 letras) quando dispensado; vazio nos outros estados. |
+
+Quem mudou e quando: `marcado_por` e `marcado_em`, carimbados pelo banco a cada mudança (guardam só a última; não há histórico completo).
+
+**Quem vê e edita:** diretor e colaborador do **Administrativo**, **presidente**, **admin** (cargo) e `is_admin`, pela função `lida_interno.pode_gerir_termos()`. Os outros não leem a tabela nem pela API. **Muda a PRES-01:** antes, qualquer cargo via o termo (estado e link); agora a lista da Presença (`presenca_alunos`) devolve "não assinado" e sem link para quem não gerencia, e a coluna do termo some da tela e da exportação. Acadêmico continua marcando presença normalmente, mas deixa de marcar termo. O membro comum nunca viu nada disso.
+
+**Funções:** `termos_lista()` (todas as pessoas das turmas publicadas, com turma do HIST-03, estado, link, data, motivo e nome de quem mudou; presidente e admin veem também turma não publicada) e `termo_registrar(aprovado, estado, link, motivo)`. O navegador **não** escreve nas colunas novas direto: só por `termo_registrar`, que exige o motivo na dispensa e guarda o link só quando entregue. O banco aceita link `http(s)`; a tela só aceita **https** (o termo tem dado pessoal). O site não consegue saber se o link do Drive é "qualquer pessoa com o link": o aviso na tela pede só pasta restrita.
+
+**Aplicar (depois de PRES-01 e HIST-03):** `migrations/20261228000000_doc01_termos.sql`, depois `auditoria/doc-01-confirmar.sql` (8 linhas `ok = true`). Quem já estava com "assinado" vira "entregue", sem mudar quem marcou nem quando. Sem a migration, a tela mostra erro de carregamento e a Presença segue como era. Desfazer: `reversao/20261228000000_doc01_termos.sql` (some só o "dispensado" e o motivo; "entregue" fica como `assinado` + link). Testes: `testes/70_doc01_termos.sql` (58 verificações) e `src/lib/termos.test.ts`, `src/pages/TermosAdesao.test.tsx`. A auditoria `pres-01-confirmar.sql` passou a aceitar `pode_gerir_termos` nas regras do termo.

@@ -1356,6 +1356,10 @@ export interface Database {
           link_termo: string | null
           marcado_por: string | null
           marcado_em: string
+          /** DOC-01a: só se muda pela função termo_registrar */
+          estado: 'pendente' | 'entregue' | 'dispensado'
+          entregue_em: string | null
+          dispensa_motivo: string | null
         }
         Insert: {
           aprovado_id: string
@@ -1695,6 +1699,28 @@ export interface Database {
       presenca_alunos: {
         Args: { p_processo: string }
         Returns: { aprovado_id: string; nome: string; ordem: number | null; termo_assinado: boolean; link_termo: string | null }[]
+      }
+      // DOC-01a: checklist de termos (só Administrativo, presidente e admin)
+      termos_lista: {
+        Args: Record<string, never>
+        Returns: {
+          aprovado_id: string
+          processo_id: string
+          turma_codigo: string | null
+          turma_titulo: string
+          periodo: string
+          nome: string
+          estado: 'pendente' | 'entregue' | 'dispensado'
+          link_termo: string | null
+          entregue_em: string | null
+          dispensa_motivo: string | null
+          atualizado_por: string | null
+          atualizado_em: string | null
+        }[]
+      }
+      termo_registrar: {
+        Args: { p_aprovado: string; p_estado: 'pendente' | 'entregue' | 'dispensado'; p_link?: string | null; p_motivo?: string | null }
+        Returns: undefined
       }
       criar_tarefas: {
         Args: {

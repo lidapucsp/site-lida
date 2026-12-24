@@ -55,7 +55,7 @@ const abrir = () =>
 
 beforeEach(() => {
   gravacoes.length = 0
-  banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'colaborador', area_id: 'academico' }]
+  banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'colaborador', area_id: 'administrativo' }]
   banco.calendario = [
     { id: 'e1', titulo: 'Aula 1', data: '2026-08-01', tipo: 'Reunião', categoria: 'aula', ativo: true },
     { id: 'e2', titulo: 'Show', data: '2026-08-02', tipo: 'Evento', categoria: 'evento', ativo: true },
@@ -141,11 +141,13 @@ describe('tela de presença', () => {
     await waitFor(() => expect(gravacoes).toContainEqual({ tabela: 'presenca_termos', op: 'update', dados: { link_termo: 'https://drive.google.com/ok' } }))
   })
 
-  it('quem só vê: o link é um atalho, sem editar', async () => {
-    banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'colaborador', area_id: 'marketing' }]
+  it('DOC-01a: quem não é do Administrativo não vê a coluna do termo, nem o link', async () => {
+    banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'colaborador', area_id: 'academico' }]
     abrir()
-    expect(await screen.findByLabelText('Abrir o termo de Ana Teste')).toHaveAttribute('href', 'https://drive.google.com/x')
-    expect(screen.queryByLabelText('Link do termo de Ana Teste')).not.toBeInTheDocument()
+    expect(await screen.findByText('Ana Teste')).toBeInTheDocument()
+    expect(screen.queryByText('Termo')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Abrir o termo de Ana Teste')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Termo assinado: Ana Teste')).not.toBeInTheDocument()
   })
 })
 

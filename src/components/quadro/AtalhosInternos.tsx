@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom'
-import { ClipboardCheck, ClipboardList, GraduationCap, KanbanSquare, UserCog } from 'lucide-react'
+import { ClipboardCheck, ClipboardList, FileCheck2, GraduationCap, KanbanSquare, UserCog } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useCargos } from '@/hooks/useCargos'
 import { podeGerenciarCargos } from '@/lib/quadro'
 import { podeVerPresenca } from '@/lib/presenca'
 import { podeVerReunioes } from '@/lib/reunioes'
+import { podeGerirTermos } from '@/lib/termos'
 import { podeConcederAcesso, podeGerenciarTurmas } from '@/lib/turmas'
 
 interface Props {
@@ -41,6 +42,14 @@ export function AtalhosInternos({ userId, adminDoPainel }: Props) {
           <Link to="/presenca">
             <ClipboardCheck className="w-4 h-4 mr-2" />
             Presença
+          </Link>
+        </Button>
+      )}
+      {podeGerirTermos(adminDoPainel, cargos) && (
+        <Button asChild variant="ghost" size="sm" className="text-cream hover:bg-gold/20 hover:text-gold">
+          <Link to="/termos-de-adesao">
+            <FileCheck2 className="w-4 h-4 mr-2" />
+            Termos de adesão
           </Link>
         </Button>
       )}
