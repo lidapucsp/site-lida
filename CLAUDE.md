@@ -24,7 +24,7 @@ O dev principal é o diretor de TI do grupo. Responda sempre em **português (pt
 npm run dev        # servidor local (localhost:8080)
 npm run build      # build de produção
 npm run lint       # eslint
-npm test           # vitest (hoje não há nenhum teste escrito)
+npm test           # vitest
 ```
 
 Variáveis de ambiente (`.env.local`, ignorado pelo git; modelo em `.env.example`):
@@ -99,8 +99,7 @@ Objetivo: deixar o site mais bonito e moderno, usando um site de exemplo como re
 ## Pendências / pontos de atenção conhecidos
 
 - `database_schema.md` não lista `materiais` nem as tabelas do Ecossistema.
-- `supabase/.temp/` está versionado (deveria ir para o `.gitignore`).
-- `useMateriais.ts` tem um `console.log(data)` esquecido.
 - A edge function `manage-users` envia a senha em texto no email de boas-vindas.
-- `package.json` ainda se chama `vite_react_shadcn_ts` (template Lovable); sem testes.
+- Lint: restam 85 erros e 25 avisos (maioria `no-explicit-any`), listados em `docs/LINT-PENDENTE.md`.
+- `npm audit`: 11 vulnerabilidades restantes que só saem com upgrade major (vitest, react-router-dom, zod, exceljs); ver `docs/AUDITORIA-NPM.md`.
 - Contagem "Equipes: 4" e "Tarefas Ativas: -" no dashboard Admin são valores fixos.
