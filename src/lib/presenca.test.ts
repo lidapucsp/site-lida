@@ -59,7 +59,7 @@ describe('presença', () => {
   it('valida o link do termo', () => {
     expect(validarLink('  ')).toEqual({ ok: true, valor: null })
     expect(validarLink('https://drive.google.com/a')).toEqual({ ok: true, valor: 'https://drive.google.com/a' })
-    for (const ruim of ['javascript:alert(1)', 'ftp://x.com', 'https://x.com/a b', 'drive.google.com', 'data:text/html,x'])
+    for (const ruim of ['javascript:alert(1)', 'ftp://x.com', 'http://x.com/a', 'https://x.com/a b', 'drive.google.com', 'data:text/html,x'])
       expect(validarLink(ruim).ok).toBe(false)
   })
   // O exceljs é carregado sob demanda (~3,5 s a frio, mais com a máquina ocupada). Carregar aqui, com prazo

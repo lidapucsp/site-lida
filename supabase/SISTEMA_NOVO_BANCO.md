@@ -276,7 +276,7 @@ Fórum, chat e entregas (recursos hoje desligados no site, mas o banco está ati
 | Entrega em tarefa de outra pessoa | A regra só exigia enxergar a tarefa | Exige `tarefas_ecossistema.atribuido_para = auth.uid()` (mantém as travas anteriores) |
 | Chat não atualizava sozinho | `chat_mensagens` não estava na publicação `supabase_realtime` | Tabela adicionada à publicação; o Realtime respeita o RLS |
 
-Aplicar (depois da SEG-02): `migrations/20261224000000_seg04_defeitos_menores.sql`, depois `auditoria/seg-04-confirmar.sql` (8 linhas `ok = true`). Desfazer: `reversao/20261224000000_seg04_defeitos_menores.sql` (atenção ao último passo: tira o chat do Realtime). Testes: `bash supabase/testes/rodar-seg04.sh` (PostgreSQL local; tabelas simuladas a partir do que a SEG-02 documenta, não da produção).
+Aplicar (depois da SEG-02): `migrations/20261224000000_seg04_defeitos_menores.sql`, depois `auditoria/seg-04-confirmar.sql` (9 linhas `ok = true`). Desfazer: `reversao/20261224000000_seg04_defeitos_menores.sql` (atenção ao último passo: tira o chat do Realtime). Testes: `bash supabase/testes/rodar-seg04.sh` (PostgreSQL local; tabelas simuladas a partir do que a SEG-02 documenta, não da produção).
 
 Não mudou o schema (`src/types/database.ts` igual). O gatilho antigo do contador não está no repositório e continua no banco: não atrapalha, pois o novo roda por último e recalcula.
 
@@ -383,7 +383,7 @@ Gera o certificado **no navegador** (biblioteca `pdf-lib`, carregada só ao abri
 
 **Limites conhecidos:** as fontes do PDF (Times) só escrevem Latin-1; caractere fora disso (por exemplo, nome em outro alfabeto) sai como "?". **Tamanho do PDF:** as imagens entram uma só vez no arquivo (as páginas só as desenham de novo) e são reduzidas antes (mascote 600 px, logo 300 px, assinatura 600 px, fundo enviado 2000 px em JPEG). Medido no navegador: 1 certificado ≈ 195 kB, 48 ≈ 280 kB, 300 ≈ 740 kB, sem travar a aba. Se a geração do PDF falhar depois de o banco registrar, os registros ficam e a pessoa gera de novo (com outro código). Sem validade/revogação de código nesta versão.
 
-Aplicar (depois de PERM-02 e PRES-01): `migrations/20261226000000_auto02_certificados.sql`, depois `auditoria/auto-02-confirmar.sql` (8 linhas `ok = true`). No Supabase real, confirmar em Storage que o bucket `certificados` existe e está privado. Desfazer: `reversao/20261226000000_auto02_certificados.sql` (apaga os registros; os arquivos do bucket precisam ser removidos no painel). Regras da tela em `src/lib/certificado.ts` (`podeGerirCertificados` repete `pode_gerir_certificados`). Testes: `testes/50_certificados.sql`, `src/lib/certificado.test.ts`, `src/pages/Presenca.test.tsx`.
+Aplicar (depois de PERM-02 e PRES-01): `migrations/20261226000000_auto02_certificados.sql`, depois `auditoria/auto-02-confirmar.sql` (9 linhas `ok = true`). No Supabase real, confirmar em Storage que o bucket `certificados` existe e está privado. Desfazer: `reversao/20261226000000_auto02_certificados.sql` (apaga os registros; os arquivos do bucket precisam ser removidos no painel). Regras da tela em `src/lib/certificado.ts` (`podeGerirCertificados` repete `pode_gerir_certificados`). Testes: `testes/50_certificados.sql`, `src/lib/certificado.test.ts`, `src/pages/Presenca.test.tsx`.
 
 ## Histórico por semestre (HIST-02)
 
@@ -418,3 +418,21 @@ Direção da área da tarefa, presidência e admin podem **avisar o responsável
 **No banco** (migration `20261227000001_tar07_aviso_email.sql`, sem tabela nova): `pode_avisar_tarefa(tarefa)` (logado: "posso?" e por quê, sem devolver o e-mail), `reservar_aviso_tarefa(pessoa, tarefa)` e `cancelar_aviso_tarefa(historico)` (**só `service_role`**). Regras: tarefa a fazer/em andamento/revisão, não arquivada, com responsável diferente de quem avisa, conta do responsável com e-mail válido (`auth.users.email`) e **no máximo 1 aviso por tarefa+responsável a cada 10 minutos**. O aviso fica no `quadro_tarefas_historico` (`acao = 'avisar_email'`, `autor_id` = quem avisou, `responsavel_id` = quem recebeu); se o e-mail não sai, a reserva é apagada.
 
 **Aplicar:** a migration (depois de TAR-02 e MAIL-02), `auditoria/tar-07-confirmar.sql` (4 linhas `ok = true`), publicar `send-email`. Desfazer: `reversao/20261227000001_tar07_aviso_email.sql`. Testes: `testes/40_tar07_aviso.sql`, `src/lib/avisoTarefa.test.ts`, `src/pages/quadro/Quadro.test.tsx`. Detalhes de uso: `docs/emails/TAR-07.md`.
+
+## Termos de adesão assinados (DOC-01a)
+
+Checklist de quem entregou o termo e quem falta, por turma, na tela `/termos-de-adesao` (atalho "Termos de adesão" nos cabeçalhos). O **termo continua no Drive privado**; o site guarda só o estado, o link e quem mudou. Não há tabela nova: reaproveita `presenca_termos` (PRES-01), que ganhou 3 colunas.
+
+| Coluna | Para quê |
+|---|---|
+| `estado` | `pendente` (padrão), `entregue` ou `dispensado`. `assinado` (usado na Presença) é sempre `estado = 'entregue'`: um gatilho mantém os dois de acordo, então a caixa "termo assinado" da Presença continua funcionando. |
+| `entregue_em` | Data (fuso de São Paulo) em que passou a entregue. Preenchida pelo banco. |
+| `dispensa_motivo` | Obrigatório (3 a 300 letras) quando dispensado; vazio nos outros estados. |
+
+Quem mudou e quando: `marcado_por` e `marcado_em`, carimbados pelo banco a cada mudança (guardam só a última; não há histórico completo).
+
+**Quem vê e edita:** diretor e colaborador do **Administrativo**, **presidente**, **admin** (cargo) e `is_admin`, pela função `lida_interno.pode_gerir_termos()`. Os outros não leem a tabela nem pela API. **Muda a PRES-01:** antes, qualquer cargo via o termo (estado e link); agora a lista da Presença (`presenca_alunos`) devolve "não assinado" e sem link para quem não gerencia, e a coluna do termo some da tela e da exportação. Acadêmico continua marcando presença normalmente, mas deixa de marcar termo. O membro comum nunca viu nada disso.
+
+**Funções:** `termos_lista()` (todas as pessoas das turmas publicadas, com turma do HIST-03, estado, link, data, motivo e nome de quem mudou; presidente e admin veem também turma não publicada) e `termo_registrar(aprovado, estado, link, motivo)`. O navegador **não** escreve nas colunas novas direto: só por `termo_registrar`, que exige o motivo na dispensa e guarda o link só quando entregue. O banco (`presenca_termos_link_http`, trocado nesta migration) e a tela só aceitam **https**; links `http://` antigos, se houver, não são mexidos: a migration avisa e deixa a validação para depois que forem trocados. **Dispensado é protegido na Presença:** a caixa e o link da Presença não desfazem a dispensa (o gatilho recusa, erro 22023) e a tela mostra "Dispensado: veja em Termos de adesão"; `presenca_alunos` ganhou a coluna `termo_dispensado`. Desmarcar pela Presença zera o link, como `termo_registrar`. O site não consegue saber se o link do Drive é "qualquer pessoa com o link": o aviso na tela pede só pasta restrita.
+
+**Aplicar (depois de PRES-01 e HIST-03):** `migrations/20261228000000_doc01_termos.sql`, depois `auditoria/doc-01-confirmar.sql` (9 linhas `ok = true`). Quem já estava com "assinado" vira "entregue", sem mudar quem marcou nem quando. Sem a migration, a tela mostra erro de carregamento e a Presença segue como era. Desfazer: `reversao/20261228000000_doc01_termos.sql` (some só o "dispensado" e o motivo; "entregue" fica como `assinado` + link). Testes: `testes/70_doc01_termos.sql` (~70 verificações) e `src/lib/termos.test.ts`, `src/pages/TermosAdesao.test.tsx`. A auditoria `pres-01-confirmar.sql` passou a aceitar `pode_gerir_termos` nas regras do termo.

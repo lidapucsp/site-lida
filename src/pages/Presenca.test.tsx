@@ -55,7 +55,7 @@ const abrir = () =>
 
 beforeEach(() => {
   gravacoes.length = 0
-  banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'colaborador', area_id: 'academico' }]
+  banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'colaborador', area_id: 'administrativo' }]
   banco.calendario = [
     { id: 'e1', titulo: 'Aula 1', data: '2026-08-01', tipo: 'Reunião', categoria: 'aula', ativo: true },
     { id: 'e2', titulo: 'Show', data: '2026-08-02', tipo: 'Evento', categoria: 'evento', ativo: true },
@@ -70,6 +70,7 @@ beforeEach(() => {
           : [
               { aprovado_id: 'a1', nome: 'Ana Teste', ordem: 1, termo_assinado: false, link_termo: 'https://drive.google.com/x' },
               { aprovado_id: 'a2', nome: 'Bia Teste', ordem: 2, termo_assinado: false, link_termo: null },
+              { aprovado_id: 'a3', nome: 'Caio Teste', ordem: 3, termo_assinado: false, link_termo: null, termo_dispensado: true },
             ],
     }),
   )
@@ -134,18 +135,28 @@ describe('tela de presença', () => {
     fireEvent.click(screen.getByLabelText('Link do termo de Bia Teste'))
     fireEvent.change(await screen.findByPlaceholderText('https://drive.google.com/...'), { target: { value: 'javascript:alert(1)' } })
     fireEvent.click(screen.getByText('Salvar'))
-    expect(await screen.findByText(/comece com http/)).toBeInTheDocument()
+    expect(await screen.findByText(/comece com https/)).toBeInTheDocument()
     expect(gravacoes.filter((g) => g.tabela === 'presenca_termos')).toHaveLength(0)
     fireEvent.change(screen.getByPlaceholderText('https://drive.google.com/...'), { target: { value: 'https://drive.google.com/ok' } })
     fireEvent.click(screen.getByText('Salvar'))
     await waitFor(() => expect(gravacoes).toContainEqual({ tabela: 'presenca_termos', op: 'update', dados: { link_termo: 'https://drive.google.com/ok' } }))
   })
 
-  it('quem só vê: o link é um atalho, sem editar', async () => {
-    banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'colaborador', area_id: 'marketing' }]
+  it('DOC-01a: dispensado aparece travado, com legenda, e sem editar link', async () => {
     abrir()
-    expect(await screen.findByLabelText('Abrir o termo de Ana Teste')).toHaveAttribute('href', 'https://drive.google.com/x')
-    expect(screen.queryByLabelText('Link do termo de Ana Teste')).not.toBeInTheDocument()
+    expect(await screen.findByLabelText('Termo assinado: Caio Teste')).toBeDisabled()
+    expect(screen.getByText('Dispensado: veja em Termos de adesão')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Link do termo de Caio Teste')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Termo assinado: Bia Teste')).not.toBeDisabled()
+  })
+
+  it('DOC-01a: quem não é do Administrativo não vê a coluna do termo, nem o link', async () => {
+    banco.pessoas_cargos = [{ id: 'c1', pessoa_id: 'eu', cargo: 'colaborador', area_id: 'academico' }]
+    abrir()
+    expect(await screen.findByText('Ana Teste')).toBeInTheDocument()
+    expect(screen.queryByText('Termo')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Abrir o termo de Ana Teste')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Termo assinado: Ana Teste')).not.toBeInTheDocument()
   })
 })
 

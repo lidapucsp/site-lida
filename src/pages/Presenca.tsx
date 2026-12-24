@@ -4,6 +4,7 @@
  * Quem garante isso é a RLS de `presencas` (supabase/SISTEMA_NOVO_BANCO.md).
  */
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Award, Download, FileSpreadsheet, Link2, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -15,6 +16,7 @@ import { useCargos } from '@/hooks/useCargos'
 import { usePresencaDaTurma, useTurmas } from '@/hooks/usePresenca'
 import { podeGerirCertificados } from '@/lib/certificado'
 import { chave, fimPadrao, inicioPadrao, montarCsv, montarXlsx, normalizar, validarLink, percentual, podeMarcarPresenca, podeVerPresenca } from '@/lib/presenca'
+import { podeGerirTermos } from '@/lib/termos'
 import { Aviso, Carregando } from './quadro/Aviso'
 import { CabecalhoInterno } from './quadro/CabecalhoInterno'
 
@@ -60,7 +62,7 @@ function LinkDoTermo({ link, nome, pode, onSalvar }: { link: string | null; nome
           Link do termo (opcional)
           <Input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="https://drive.google.com/..." inputMode="url" className="mt-1" />
         </label>
-        {invalido && <p className="text-xs text-navy-light">Use um endereço que comece com http:// ou https://, sem espaços.</p>}
+        {invalido && <p className="text-xs text-navy-light">Use um endereço que comece com https://, sem espaços.</p>}
         <div className="flex items-center justify-between gap-2">
           {link ? (
             <a href={link} target="_blank" rel="noopener noreferrer" className="text-xs text-gold-dark underline">
@@ -86,6 +88,8 @@ export default function Presenca() {
   const adminDoPainel = profile?.is_admin ?? false
   const pode = podeVerPresenca(adminDoPainel, cargos)
   const marca = podeMarcarPresenca(adminDoPainel, cargos)
+  // o termo tem dado pessoal: só o Administrativo, a presidência e o admin (o banco também esconde dos outros)
+  const comTermo = podeGerirTermos(adminDoPainel, cargos)
   const gerirCertificados = podeGerirCertificados(adminDoPainel, cargos)
   const [certificado, setCertificado] = useState<{ encontroId: string; alunoId?: string } | null>(null)
 
@@ -124,9 +128,9 @@ export default function Presenca() {
     a.click()
     URL.revokeObjectURL(a.href)
   }
-  const exportarCsv = () => baixar(new Blob([montarCsv(alunos, encontros, marcadas)], { type: 'text/csv;charset=utf-8' }), 'csv')
+  const exportarCsv = () => baixar(new Blob([montarCsv(alunos, encontros, marcadas, comTermo)], { type: 'text/csv;charset=utf-8' }), 'csv')
   const exportarExcel = () =>
-    montarXlsx(alunos, encontros, marcadas, `Presença ${turma?.periodo ?? ''}`.trim())
+    montarXlsx(alunos, encontros, marcadas, `Presença ${turma?.periodo ?? ''}`.trim(), comTermo)
       .then((blob) => baixar(blob, 'xlsx'))
       .catch((e) => {
         console.error('[PRESENCA] Erro ao gerar o Excel:', e)
@@ -252,7 +256,7 @@ export default function Presenca() {
                         </th>
                       ))}
                       <th className="px-3 py-2 text-center text-xs font-semibold">Total</th>
-                      <th className="px-3 py-2 text-center text-xs font-semibold">Termo</th>
+                      {comTermo && <th className="px-3 py-2 text-center text-xs font-semibold">Termo</th>}
                       {marca && <th className="px-3 py-2 text-center text-xs font-semibold">Cert.</th>}
                     </tr>
                     <tr className="bg-cream text-xs text-navy-light">
@@ -266,7 +270,7 @@ export default function Presenca() {
                         )
                       })}
                       <td />
-                      <td className="px-3 py-1.5 text-center">{alunos.filter((a) => a.termo_assinado).length}/{alunos.length}</td>
+                      {comTermo && <td className="px-3 py-1.5 text-center">{alunos.filter((a) => a.termo_assinado).length}/{alunos.length}</td>}
                       {marca && <td />}
                     </tr>
                   </thead>
@@ -295,24 +299,32 @@ export default function Presenca() {
                           <td className="whitespace-nowrap px-3 text-center text-xs font-medium text-navy">
                             {n}/{encontros.length} · {percentual(n, encontros.length)}%
                           </td>
-                          <td className="whitespace-nowrap text-center">
-                            <div className="flex h-11 items-center justify-center gap-1">
-                              <input
-                                type="checkbox"
-                                className="h-6 w-6 accent-gold-dark disabled:opacity-60"
-                                checked={a.termo_assinado}
-                                disabled={!marca}
-                                onChange={() => void alternarTermo(a.aprovado_id).then(aviso)}
-                                aria-label={`Termo assinado: ${a.nome}`}
-                              />
-                              <LinkDoTermo
-                                link={a.link_termo}
-                                nome={a.nome}
-                                pode={marca}
-                                onSalvar={async (v) => void aviso(await gravarTermo(a.aprovado_id, { link_termo: v }))}
-                              />
-                            </div>
-                          </td>
+                          {comTermo && (
+                            <td className="whitespace-nowrap text-center">
+                              <div className="flex h-11 items-center justify-center gap-1">
+                                <input
+                                  type="checkbox"
+                                  className="h-6 w-6 accent-gold-dark disabled:opacity-60"
+                                  checked={a.termo_assinado}
+                                  disabled={!marca || a.termo_dispensado}
+                                  onChange={() => void alternarTermo(a.aprovado_id).then(aviso)}
+                                  aria-label={`Termo assinado: ${a.nome}`}
+                                />
+                                {a.termo_dispensado ? (
+                                  <Link to="/termos-de-adesao" className="max-w-[8rem] whitespace-normal text-left text-[11px] leading-tight text-gold-dark underline">
+                                    Dispensado: veja em Termos de adesão
+                                  </Link>
+                                ) : (
+                                  <LinkDoTermo
+                                    link={a.link_termo}
+                                    nome={a.nome}
+                                    pode={marca}
+                                    onSalvar={async (v) => void aviso(await gravarTermo(a.aprovado_id, { link_termo: v }))}
+                                  />
+                                )}
+                              </div>
+                            </td>
+                          )}
                           {marca && (
                             <td className="text-center">
                               <button

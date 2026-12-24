@@ -47,7 +47,7 @@ export function usePresencaDaTurma(turmaId: string | undefined, inicio: string, 
     const erro = a.error ?? c.error ?? p.error
     if (erro) console.error('[PRESENCA] Erro ao carregar:', erro)
     setError(erro?.message ?? null)
-    const lista = (a.data ?? []).map((x) => ({ aprovado_id: x.aprovado_id, nome: x.nome, termo_assinado: x.termo_assinado, link_termo: x.link_termo }))
+    const lista = (a.data ?? []).map((x) => ({ aprovado_id: x.aprovado_id, nome: x.nome, termo_assinado: x.termo_assinado, link_termo: x.link_termo, termo_dispensado: x.termo_dispensado }))
     setAlunos(lista)
     setEncontros(
       (c.data ?? [])
@@ -113,7 +113,7 @@ export function usePresencaDaTurma(turmaId: string | undefined, inicio: string, 
       if (error) {
         console.error('[PRESENCA] Erro ao salvar termo:', error)
         aplicar({ assinado: antes.termo_assinado, link_termo: antes.link_termo })
-        return error.code === '23514' ? 'Link inválido: use um endereço que comece com http:// ou https://.' : mensagemDeErro(error.code, error.message)
+        return error.code === '23514' ? 'Link inválido: use um endereço https:// sem espaços.' : mensagemDeErro(error.code, error.message)
       }
       return null
     },

@@ -24,6 +24,8 @@ export interface Aluno {
   nome: string
   termo_assinado: boolean
   link_termo: string | null
+  /** DOC-01a: dispensado do termo (só quem gerencia termos recebe true); a Presença não desfaz */
+  termo_dispensado?: boolean
 }
 export interface Encontro {
   id: string
@@ -66,11 +68,11 @@ export const normalizar = (t: string) => t.normalize('NFD').replace(/[\u0300-\u0
 
 const dataBR = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')
 
-/** Link do termo: vazio vira null; só http(s), sem espaços, até 500 caracteres (o banco confere de novo). */
+/** Link do termo: vazio vira null; só https, sem espaços, até 500 caracteres (o banco confere de novo). */
 export function validarLink(texto: string): { ok: true; valor: string | null } | { ok: false } {
   const t = texto.trim()
   if (!t) return { ok: true, valor: null }
-  return t.length <= 500 && /^https?:\/\/\S+$/i.test(t) ? { ok: true, valor: t } : { ok: false }
+  return t.length <= 500 && /^https:\/\/\S+$/i.test(t) ? { ok: true, valor: t } : { ok: false }
 }
 
 /** Texto que o Excel leria como fórmula (= + - @ ou tab/CR no começo) ganha um apóstrofo na frente. */
@@ -80,30 +82,30 @@ export const textoSeguro = (v: string | number) => {
 }
 
 /** Linhas da planilha (cabeçalho + uma por pessoa), já com texto seguro. Serve ao CSV e ao Excel. */
-export function montarLinhas(alunos: Aluno[], encontros: Encontro[], marcadas: Set<string>): (string | number)[][] {
-  const cab = ['Nome', ...encontros.map((e) => `${e.titulo} (${dataBR(e.data)})`), 'Presenças', '%', 'Termo assinado', 'Link do termo']
+export function montarLinhas(alunos: Aluno[], encontros: Encontro[], marcadas: Set<string>, comTermo = true): (string | number)[][] {
+  const cab = ['Nome', ...encontros.map((e) => `${e.titulo} (${dataBR(e.data)})`), 'Presenças', '%', ...(comTermo ? ['Termo assinado', 'Link do termo'] : [])]
   const linhas = alunos.map((a) => {
     const marcas = encontros.map((e) => marcadas.has(chave(a.aprovado_id, e.id)))
     const total = marcas.filter(Boolean).length
-    return [a.nome, ...marcas.map((m) => (m ? 'Presente' : 'Falta')), total, `${percentual(total, encontros.length)}%`, a.termo_assinado ? 'Sim' : 'Não', a.link_termo ?? '']
+    return [a.nome, ...marcas.map((m) => (m ? 'Presente' : 'Falta')), total, `${percentual(total, encontros.length)}%`, ...(comTermo ? [a.termo_assinado ? 'Sim' : 'Não', a.link_termo ?? ''] : [])]
   })
   return [cab, ...linhas].map((l) => l.map((v) => (typeof v === 'number' ? v : textoSeguro(v))))
 }
 
 /** CSV (separador ";", com BOM, para o Excel em português abrir certo). */
-export function montarCsv(alunos: Aluno[], encontros: Encontro[], marcadas: Set<string>): string {
+export function montarCsv(alunos: Aluno[], encontros: Encontro[], marcadas: Set<string>, comTermo = true): string {
   const celula = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
-  return '\ufeff' + montarLinhas(alunos, encontros, marcadas).map((l) => l.map(celula).join(';')).join('\r\n')
+  return '\ufeff' + montarLinhas(alunos, encontros, marcadas, comTermo).map((l) => l.map(celula).join(';')).join('\r\n')
 }
 
 /** Excel (.xlsx). A biblioteca só é baixada quando alguém exporta. */
-export async function montarXlsx(alunos: Aluno[], encontros: Encontro[], marcadas: Set<string>, nomeAba = 'Presença'): Promise<Blob> {
+export async function montarXlsx(alunos: Aluno[], encontros: Encontro[], marcadas: Set<string>, nomeAba = 'Presença', comTermo = true): Promise<Blob> {
   const { default: ExcelJS } = await import('exceljs')
   const livro = new ExcelJS.Workbook()
   const aba = livro.addWorksheet(nomeAba.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Presença', {
     views: [{ state: 'frozen', xSplit: 1, ySplit: 1 }],
   })
-  const linhas = montarLinhas(alunos, encontros, marcadas)
+  const linhas = montarLinhas(alunos, encontros, marcadas, comTermo)
   aba.addRows(linhas)
   aba.getRow(1).font = { bold: true }
   aba.columns.forEach((coluna, i) => {

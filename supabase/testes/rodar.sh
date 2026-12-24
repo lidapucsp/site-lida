@@ -35,6 +35,7 @@ M11=20261225000000_hist03_turmas.sql
 M12=20261227000002_hist02_historico.sql
 M13=20261227000000_mail03_modelos.sql
 M14=20261227000001_tar07_aviso_email.sql
+M15=20261228000000_doc01_termos.sql
 
 echo "== Supabase simulado"
 sql -f "$RAIZ/testes/00_supabase_simulado.sql"
@@ -57,6 +58,7 @@ for _ in 1 2; do
   sql -f "$RAIZ/migrations/$M12" >/dev/null
   sql -f "$RAIZ/migrations/$M13" >/dev/null
   sql -f "$RAIZ/migrations/$M14" >/dev/null
+  sql -f "$RAIZ/migrations/$M15" >/dev/null
 done
 
 echo "== Consulta de confirmação (tudo deve ser t)"
@@ -261,6 +263,7 @@ sql -f "$RAIZ/migrations/$M14" >/dev/null
 echo "ok"
 
 echo "== Reversão e reaplicação"
+sql -f "$RAIZ/reversao/$M15" >/dev/null
 sql -f "$RAIZ/reversao/$M14" >/dev/null
 sql -f "$RAIZ/reversao/$M13" >/dev/null  # o MAIL-03 depende da regra do MAIL-02
 sql -f "$RAIZ/reversao/$M12" >/dev/null
@@ -295,6 +298,7 @@ sql -f "$RAIZ/migrations/$M11" >/dev/null
 sql -f "$RAIZ/migrations/$M12" >/dev/null
 sql -f "$RAIZ/migrations/$M13" >/dev/null
 sql -f "$RAIZ/migrations/$M14" >/dev/null
+sql -f "$RAIZ/migrations/$M15" >/dev/null
 echo "ok"
 
 echo "== Regras por cargo (quadro)"
@@ -380,3 +384,26 @@ sql -o /dev/null -f "$RAIZ/testes/40_tar07_aviso.sql"
 echo "(sem falhas)"
 echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
 sql -c 'drop schema teste cascade' >/dev/null
+
+echo "== DOC-01a: consulta de confirmação (tudo deve ser t)"
+CONFIRMA15="$(sql -t -A -F ' | ' -f "$RAIZ/auditoria/doc-01-confirmar.sql")"
+echo "$CONFIRMA15"
+if echo "$CONFIRMA15" | grep -qv '| t$'; then echo "Confirmação DOC-01a falhou"; exit 1; fi
+
+echo "== Regras por cargo (termos assinados, DOC-01a)"
+sql -o /dev/null -f "$RAIZ/testes/70_doc01_termos.sql"
+echo "(sem falhas)"
+echo "Verificações que passaram: $(sql -t -A -c 'select last_value from teste.passou')"
+sql -c 'drop schema teste cascade' >/dev/null
+
+echo "== DOC-01a: reversão devolve a Presença como era, sem perder o 'entregue'"
+sql -f "$RAIZ/reversao/$M15" >/dev/null
+RESTO15="$(sql -t -A <<'SQL'
+select (select count(*) from pg_proc where proname in ('termos_lista', 'termo_registrar', 'pode_gerir_termos', 'presenca_termos_sincroniza'))
+  + (select count(*) from information_schema.columns where table_name = 'presenca_termos' and column_name in ('estado', 'entregue_em', 'dispensa_motivo'))
+  + (select count(*) from pg_policies where tablename = 'presenca_termos' and qual like '%pode_gerir_termos%')
+SQL
+)"
+if [ "$RESTO15" != "0" ]; then echo "A reversão DOC-01a deixou sobras: $RESTO15"; exit 1; fi
+sql -f "$RAIZ/migrations/$M15" >/dev/null
+echo "ok"
