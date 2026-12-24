@@ -1698,7 +1698,7 @@ export interface Database {
       }
       presenca_alunos: {
         Args: { p_processo: string }
-        Returns: { aprovado_id: string; nome: string; ordem: number | null; termo_assinado: boolean; link_termo: string | null }[]
+        Returns: { aprovado_id: string; nome: string; ordem: number | null; termo_assinado: boolean; link_termo: string | null; termo_dispensado: boolean }[]
       }
       // DOC-01a: checklist de termos (só Administrativo, presidente e admin)
       termos_lista: {

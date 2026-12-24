@@ -24,6 +24,8 @@ export interface Aluno {
   nome: string
   termo_assinado: boolean
   link_termo: string | null
+  /** DOC-01a: dispensado do termo (só quem gerencia termos recebe true); a Presença não desfaz */
+  termo_dispensado?: boolean
 }
 export interface Encontro {
   id: string
@@ -66,11 +68,11 @@ export const normalizar = (t: string) => t.normalize('NFD').replace(/[\u0300-\u0
 
 const dataBR = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')
 
-/** Link do termo: vazio vira null; só http(s), sem espaços, até 500 caracteres (o banco confere de novo). */
+/** Link do termo: vazio vira null; só https, sem espaços, até 500 caracteres (o banco confere de novo). */
 export function validarLink(texto: string): { ok: true; valor: string | null } | { ok: false } {
   const t = texto.trim()
   if (!t) return { ok: true, valor: null }
-  return t.length <= 500 && /^https?:\/\/\S+$/i.test(t) ? { ok: true, valor: t } : { ok: false }
+  return t.length <= 500 && /^https:\/\/\S+$/i.test(t) ? { ok: true, valor: t } : { ok: false }
 }
 
 /** Texto que o Excel leria como fórmula (= + - @ ou tab/CR no começo) ganha um apóstrofo na frente. */

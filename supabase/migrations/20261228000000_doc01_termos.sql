@@ -66,6 +66,20 @@ alter table public.presenca_termos add constraint presenca_termos_motivo_ok
 comment on column public.presenca_termos.estado is 'pendente, entregue (termo no Drive) ou dispensado (com motivo). assinado = (estado = entregue).';
 comment on column public.presenca_termos.dispensa_motivo is 'Só quando dispensado: por que não precisa entregar o termo.';
 
+-- link do termo: só https (o termo tem dado pessoal). NOT VALID vale já para gravações novas; linhas antigas com http://
+-- (se houver) não são alteradas nem apagadas: a conferência delas fica por conta do aviso abaixo.
+alter table public.presenca_termos drop constraint if exists presenca_termos_link_http;
+alter table public.presenca_termos add constraint presenca_termos_link_http
+  check (link_termo is null or (length(link_termo) <= 500 and link_termo ~* '^https://[^[:space:]]+$')) not valid;
+do $$
+begin
+  if exists (select 1 from public.presenca_termos where link_termo is not null and link_termo !~* '^https://') then
+    raise notice 'DOC-01a: há link_termo com http:// (veja: select aprovado_id, link_termo from public.presenca_termos where link_termo !~* ''^https://''). Troque por https e rode: alter table public.presenca_termos validate constraint presenca_termos_link_http;';
+  else
+    alter table public.presenca_termos validate constraint presenca_termos_link_http;
+  end if;
+end $$;
+
 -- mantém assinado (usado pela Presença) e estado sempre de acordo, e a data de entrega
 create or replace function public.presenca_termos_sincroniza()
 returns trigger language plpgsql set search_path = public, pg_temp as $$
@@ -74,8 +88,12 @@ begin
     if new.estado = 'pendente' and new.assinado then new.estado := 'entregue'; end if;
   elsif new.estado is distinct from old.estado then
     null;  -- o estado manda
+  elsif old.estado = 'dispensado' and (new.assinado or new.link_termo is distinct from old.link_termo) then
+    -- o caminho da Presença (caixa e link) não desfaz a dispensa: só termo_registrar, com o estado
+    raise exception 'Termo dispensado: mude em Termos de adesão' using errcode = '22023';
   elsif new.assinado is distinct from old.assinado then
     new.estado := case when new.assinado then 'entregue' else 'pendente' end;
+    if not new.assinado then new.link_termo := null; end if;  -- como termo_registrar: pendente não guarda link
   end if;
   new.assinado := (new.estado = 'entregue');
   if new.estado = 'entregue' then
@@ -107,8 +125,9 @@ create policy "Termo: alterar" on public.presenca_termos for update to authentic
   using (lida_interno.pode_gerir_termos()) with check (lida_interno.pode_gerir_termos());
 
 -- a lista da Presença deixa de entregar o termo a quem não gerencia
-create or replace function public.presenca_alunos(p_processo uuid)
-returns table (aprovado_id uuid, nome text, ordem integer, termo_assinado boolean, link_termo text)
+drop function if exists public.presenca_alunos(uuid);
+create function public.presenca_alunos(p_processo uuid)
+returns table (aprovado_id uuid, nome text, ordem integer, termo_assinado boolean, link_termo text, termo_dispensado boolean)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
   if not lida_interno.pode_ver_presenca() then
@@ -117,7 +136,8 @@ begin
   return query
     select a.id, a.nome::text, a.ordem::integer,
            coalesce(t.assinado, false) and lida_interno.pode_gerir_termos(),
-           case when lida_interno.pode_gerir_termos() then t.link_termo end
+           case when lida_interno.pode_gerir_termos() then t.link_termo end,
+           coalesce(t.estado = 'dispensado', false) and lida_interno.pode_gerir_termos()
     from public.processo_seletivo_aprovados a
     left join public.presenca_termos t on t.aprovado_id = a.id
     where a.processo_id = p_processo
@@ -125,6 +145,8 @@ begin
            or exists (select 1 from public.processos_seletivos p where p.id = a.processo_id and p.exibir_site is true))
     order by a.nome;
 end $$;
+revoke all on function public.presenca_alunos(uuid) from public, anon;
+grant execute on function public.presenca_alunos(uuid) to authenticated;
 
 -- ============================================================
 -- 4) Lista e gravação do checklist

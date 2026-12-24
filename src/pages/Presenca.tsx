@@ -4,6 +4,7 @@
  * Quem garante isso é a RLS de `presencas` (supabase/SISTEMA_NOVO_BANCO.md).
  */
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Award, Download, FileSpreadsheet, Link2, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -61,7 +62,7 @@ function LinkDoTermo({ link, nome, pode, onSalvar }: { link: string | null; nome
           Link do termo (opcional)
           <Input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="https://drive.google.com/..." inputMode="url" className="mt-1" />
         </label>
-        {invalido && <p className="text-xs text-navy-light">Use um endereço que comece com http:// ou https://, sem espaços.</p>}
+        {invalido && <p className="text-xs text-navy-light">Use um endereço que comece com https://, sem espaços.</p>}
         <div className="flex items-center justify-between gap-2">
           {link ? (
             <a href={link} target="_blank" rel="noopener noreferrer" className="text-xs text-gold-dark underline">
@@ -305,16 +306,22 @@ export default function Presenca() {
                                   type="checkbox"
                                   className="h-6 w-6 accent-gold-dark disabled:opacity-60"
                                   checked={a.termo_assinado}
-                                  disabled={!marca}
+                                  disabled={!marca || a.termo_dispensado}
                                   onChange={() => void alternarTermo(a.aprovado_id).then(aviso)}
                                   aria-label={`Termo assinado: ${a.nome}`}
                                 />
-                                <LinkDoTermo
-                                  link={a.link_termo}
-                                  nome={a.nome}
-                                  pode={marca}
-                                  onSalvar={async (v) => void aviso(await gravarTermo(a.aprovado_id, { link_termo: v }))}
-                                />
+                                {a.termo_dispensado ? (
+                                  <Link to="/termos-de-adesao" className="max-w-[8rem] whitespace-normal text-left text-[11px] leading-tight text-gold-dark underline">
+                                    Dispensado: veja em Termos de adesão
+                                  </Link>
+                                ) : (
+                                  <LinkDoTermo
+                                    link={a.link_termo}
+                                    nome={a.nome}
+                                    pode={marca}
+                                    onSalvar={async (v) => void aviso(await gravarTermo(a.aprovado_id, { link_termo: v }))}
+                                  />
+                                )}
                               </div>
                             </td>
                           )}

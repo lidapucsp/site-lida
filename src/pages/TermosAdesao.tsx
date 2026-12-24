@@ -59,7 +59,7 @@ function Linha({ termo, onRegistrar }: { termo: Termo; onRegistrar: (n: EstadoTe
   }
   const confirmar = () => {
     const r = modo === 'entregar' ? validarLinkTermo(texto) : validarMotivo(texto)
-    if (!r.ok) return setErro(r.motivo)
+    if (r.ok === false) return setErro(r.motivo)
     setErro(null)
     void gravar(modo === 'entregar' ? 'entregue' : 'dispensado', modo === 'entregar' ? { link: r.valor } : { motivo: r.valor })
   }

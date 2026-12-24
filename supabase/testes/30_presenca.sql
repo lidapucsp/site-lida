@@ -184,7 +184,7 @@ select teste.nega($$ update public.presenca_termos set link_termo = 'ftp://x.com
 select teste.nega($$ update public.presenca_termos set link_termo = 'https://x.com/a b' where aprovado_id = teste.apr('Ana Teste') $$, 'link com espaço é recusado', '23514');
 select teste.nega($$ update public.presenca_termos set link_termo = 'data:text/html,<script>' where aprovado_id = teste.apr('Ana Teste') $$, 'link data: é recusado', '23514');
 select teste.nega($$ update public.presenca_termos set link_termo = 'https://x.com/' || repeat('a', 500) where aprovado_id = teste.apr('Ana Teste') $$, 'link enorme é recusado', '23514');
-select teste.ok(teste.linhas($$ insert into public.presenca_termos (aprovado_id, assinado, link_termo) values (teste.apr('Bia Teste'), true, 'http://exemplo.org/doc') $$) = 1, 'insere termo já com link');
+select teste.ok(teste.linhas($$ insert into public.presenca_termos (aprovado_id, assinado, link_termo) values (teste.apr('Bia Teste'), true, 'https://exemplo.org/doc') $$) = 1, 'insere termo já com link');
 select teste.como('col_mkt');
 select teste.ok(teste.linhas($$ update public.presenca_termos set link_termo = 'https://x.com/z' $$) = 0, 'marketing não altera link (nenhuma linha)');
 select teste.nega($$ insert into public.presenca_termos (aprovado_id, assinado) values (teste.apr('Bia Teste'), true) $$, 'marketing não marca termo');

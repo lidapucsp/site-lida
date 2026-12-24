@@ -34,6 +34,11 @@ select * from (
   select 7, 'ninguém ficou com estado incoerente (assinado x entregue)',
     not exists (select 1 from public.presenca_termos where assinado is distinct from (estado = 'entregue'))
   union all
+  select 9, 'link do termo: só https (constraint no banco, validada)',
+    exists (select 1 from pg_constraint where conname = 'presenca_termos_link_http' and convalidated
+            and conrelid = 'public.presenca_termos'::regclass and pg_get_constraintdef(oid) like '%https://%'
+            and pg_get_constraintdef(oid) not like '%https?%')
+  union all
   select 8, 'a tabela segue sem nome, e-mail ou telefone',
     not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'presenca_termos'
                   and column_name in ('nome', 'email', 'telefone', 'whatsapp'))

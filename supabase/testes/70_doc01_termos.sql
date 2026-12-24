@@ -151,6 +151,24 @@ select teste.ok(teste.linhas($$ update public.presenca_termos set assinado = tru
 select teste.ok(teste.est('Ana Teste') = 'entregue', 'marcar a caixa vira entregue');
 select teste.ok(teste.linhas($$ update public.presenca_termos set assinado = false where aprovado_id = teste.apr('Ana Teste') $$) = 1, 'a caixa da Presença desmarca');
 select teste.ok(teste.est('Ana Teste') = 'pendente', 'desmarcar a caixa vira pendente');
+-- link: só https (o check da PRES-01 aceitava http)
+select teste.nega($$ select public.termo_registrar(teste.apr('Ana Teste'), 'entregue', 'http://drive.google.com/a') $$, 'termo_registrar recusa http://', '23514');
+select teste.nega($$ update public.presenca_termos set link_termo = 'http://exemplo.org/doc' where aprovado_id = teste.apr('Ana Teste') $$, 'a Presença também recusa http://', '23514');
+select teste.ok(teste.linhas($$ update public.presenca_termos set link_termo = 'https://exemplo.org/doc' where aprovado_id = teste.apr('Ana Teste') $$) = 1, 'https é aceito (caminho da Presença)');
+-- desmarcar pela Presença zera o link, como termo_registrar
+select teste.ok(teste.linhas($$ update public.presenca_termos set assinado = true where aprovado_id = teste.apr('Ana Teste') $$) = 1, 'marca pela Presença');
+select teste.ok(teste.linhas($$ update public.presenca_termos set assinado = false where aprovado_id = teste.apr('Ana Teste') $$) = 1, 'desmarca pela Presença');
+select teste.ok((select link_termo is null from public.presenca_termos where aprovado_id = teste.apr('Ana Teste')), 'desmarcar pela Presença zera o link');
+-- dispensado: o caminho da Presença não desfaz
+select teste.ok(teste.linhas($$ select public.termo_registrar(teste.apr('Ana Teste'), 'dispensado', null, 'Veterano') $$) = 1, 'dispensa a Ana');
+select teste.nega($$ update public.presenca_termos set assinado = true where aprovado_id = teste.apr('Ana Teste') $$, 'a caixa da Presença não transforma dispensado em entregue', '22023');
+select teste.nega($$ update public.presenca_termos set link_termo = 'https://x.com/a' where aprovado_id = teste.apr('Ana Teste') $$, 'o link da Presença não mexe em dispensado', '22023');
+select teste.ok(teste.est('Ana Teste') = 'dispensado', 'segue dispensado');
+select teste.ok((select termo_dispensado from public.presenca_alunos((select id from teste.turma)) where nome = 'Ana Teste'), 'a lista da Presença avisa que está dispensado');
+select teste.ok(teste.linhas($$ select public.termo_registrar(teste.apr('Ana Teste'), 'pendente') $$) = 1, 'termo_registrar volta a pendente');
+select teste.como('dir_acad');
+select teste.ok((select not bool_or(termo_dispensado) from public.presenca_alunos((select id from teste.turma))), 'quem não gerencia não vê a dispensa');
+select teste.como('col_adm');
 -- o navegador não escreve nas colunas novas nem no carimbo
 select teste.nega($$ update public.presenca_termos set estado = 'entregue' $$, 'não grava estado direto na tabela');
 select teste.nega($$ update public.presenca_termos set dispensa_motivo = 'x' $$, 'não grava motivo direto na tabela');

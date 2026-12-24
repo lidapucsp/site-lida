@@ -17,7 +17,8 @@ drop policy if exists "Termo: alterar" on public.presenca_termos;
 create policy "Termo: alterar" on public.presenca_termos for update to authenticated
   using (lida_interno.pode_marcar_presenca()) with check (lida_interno.pode_marcar_presenca());
 
-create or replace function public.presenca_alunos(p_processo uuid)
+drop function if exists public.presenca_alunos(uuid);
+create function public.presenca_alunos(p_processo uuid)
 returns table (aprovado_id uuid, nome text, ordem integer, termo_assinado boolean, link_termo text)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
@@ -34,6 +35,11 @@ begin
     order by a.nome;
 end $$;
 
+revoke all on function public.presenca_alunos(uuid) from public, anon;
+grant execute on function public.presenca_alunos(uuid) to authenticated;
+alter table public.presenca_termos drop constraint if exists presenca_termos_link_http;
+alter table public.presenca_termos add constraint presenca_termos_link_http
+  check (link_termo is null or (length(link_termo) <= 500 and link_termo ~* '^https?://[^[:space:]]+$'));
 drop trigger if exists presenca_termos_sincroniza on public.presenca_termos;
 drop function if exists public.presenca_termos_sincroniza();
 alter table public.presenca_termos drop constraint if exists presenca_termos_motivo_ok;
