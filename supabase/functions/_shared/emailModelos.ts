@@ -340,6 +340,7 @@ export function validarUrlHttps(bruto: string): string | null {
 function limpar(valor: unknown, longo: boolean): string {
   if (typeof valor !== 'string') return ''
   // tira caracteres de controle (menos \n nos campos longos) e espaços nas pontas
+  // eslint-disable-next-line no-control-regex -- a regex remove caracteres de controle de propósito
   const s = valor.replace(longo ? /[\u0000-\u0009\u000b-\u001f\u007f]/g : /[\u0000-\u001f\u007f]/g, ' ')
   return s.replace(/\r/g, '').trim()
 }
@@ -596,6 +597,7 @@ export function gerarEmail(modelo: ModeloDef, campos: Campos, assunto: string, c
 /** Primeiro nome para a saudação (limpo e curto). */
 export function primeiroNome(nome: string | null | undefined): string {
   if (!nome) return ''
+  // eslint-disable-next-line no-control-regex -- remove caracteres de controle de propósito
   const n = nome.replace(/[\u0000-\u001f\u007f<>]/g, ' ').trim().split(/\s+/)[0] ?? ''
   return n.slice(0, 40)
 }
