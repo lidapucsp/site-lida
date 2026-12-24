@@ -6,11 +6,11 @@ Roteiro para o Eduardo seguir **com calma**, antes e depois de abrir o PR. Não 
 - `- [ ]` é uma caixa para marcar. Cada item tem **Esperado**: o que você deve ver. Se não for isso, **pare** e vá para a seção "Se algo quebrar" (parte D.7).
 - 🔎 **NÃO VERIFIQUEI** = o arquiteto não conseguiu conferir (não tem acesso ao Supabase, à Vercel nem ao Gmail de verdade). Olhe esses com mais atenção.
 - Nada aqui apaga dados sozinho. Os SQLs são todos de **acrescentar** (e têm arquivo de reversão).
-- Este documento foi escrito em 23/12/2026 a partir do `BACKLOG.md`, do código da `develop` (commit `60909a9`) e das pastas `supabase/` e `docs/`.
+- Este documento foi escrito em 23/12/2026 a partir do `BACKLOG.md`, do código da `develop` (atualizado em 23/12 com a DOC-01a e a limpeza técnica) e das pastas `supabase/` e `docs/`.
 
 **Caminho da pasta do projeto** (usado nos comandos `notepad`):
 `C:\Users\zdusa\OneDrive\Documentos\ZDU\01 - Vida\LIDA\Repos\site-lida`
-Antes de abrir arquivos, deixe essa pasta na branch `develop` e atualizada (`git checkout develop` e `git pull`), senão os arquivos novos não existem lá.
+Antes de abrir arquivos, deixe essa pasta na branch `develop` e atualizada (`git checkout develop` e `git pull`), senão os arquivos novos não existem lá. Depois do `git pull`, rode `npm install` (o pacote agora se chama `site-lida`, mudança da limpeza técnica CHORE-01) e `npm run build` para ver que compila.
 
 ---
 
@@ -62,7 +62,7 @@ notepad "C:\Users\zdusa\OneDrive\Documentos\ZDU\01 - Vida\LIDA\Repos\site-lida\s
 
 ### A.3 Migrations PENDENTES (aplicar nesta ordem, uma por vez)
 
-São **6** (7 se a DOC-01a entrar, ver A.3.7). Regras:
+São **7** (a DOC-01a já está na `develop`). Regras:
 - Um arquivo de cada vez, no SQL Editor, **na ordem da tabela**. Depois de cada um, rode a confirmação. Só siga para o próximo se tudo der `true`.
 - Cada migration é "idempotente" (rodar duas vezes não estraga), e se uma pré-condição faltar ela **aborta sem mudar nada**, com uma mensagem dizendo o que aplicar antes.
 
@@ -74,8 +74,9 @@ São **6** (7 se a DOC-01a entrar, ver A.3.7). Regras:
 | 4 | `20261227000000_mail03_modelos.sql` (MAIL-03: modelos de e-mail e bucket de fotos) | **#1 (MAIL-02)** | `mail-03-confirmar.sql` | 9 linhas `true` (a 8 só vale no Supabase real) |
 | 5 | `20261227000001_tar07_aviso_email.sql` (TAR-07: aviso por e-mail de tarefa) | TAR-02 e **#1 (MAIL-02)** | `tar-07-confirmar.sql` | 4 linhas `true` |
 | 6 | `20261227000002_hist02_historico.sql` (HIST-02: tela de histórico) | **#2 (HIST-03)** | `hist-02-confirmar.sql` | 5 linhas `true` |
+| 7 | `20261228000000_doc01_termos.sql` (DOC-01a: termos de adesão assinados) | PRES-01, **#2 (HIST-03)**, PERM-02 | `doc-01-confirmar.sql` | 9 linhas `true` |
 
-Por que essa ordem: o nome dos arquivos já está na ordem certa. As ligações são: 4 e 5 dependem do 1; 6 depende do 2; 3 só depende de coisas já aplicadas.
+Por que essa ordem: o nome dos arquivos já está na ordem certa. As ligações são: 4 e 5 dependem do 1; 6 e 7 dependem do 2; 3 só depende de coisas já aplicadas.
 
 Comandos para abrir (copie um de cada vez):
 
@@ -139,11 +140,24 @@ notepad "C:\Users\zdusa\OneDrive\Documentos\ZDU\01 - Vida\LIDA\Repos\site-lida\s
 ```
 - [ ] Aplicada e confirmada. Esperado: 5 linhas `true`.
 
-**#7 (só se entrar) DOC-01a — termos de adesão**
-A tela `/termos-de-adesao` e a migration `20261228000000_doc01_termos.sql` estão **só na branch `claude/doc-termos-ce1659`**, não na `develop` (ver "Achados"). Se a branch for juntada à `develop` antes do PR:
-- [ ] Aplicar depois da #6 (precisa de PRES-01, HIST-03 e PERM-02): `supabase\migrations\20261228000000_doc01_termos.sql`, e confirmar com `supabase\auditoria\doc-01-confirmar.sql` (todas `true`). Reversão: `supabase\reversao\20261228000000_doc01_termos.sql`.
-- [ ] Atenção: esta migration **muda a PRES-01**: Acadêmico, Marketing, Tecnologia e Parcerias deixam de ver o estado e o link do termo (só Administrativo, presidente e admin veem). A presença em si não muda.
-- Se a branch **não** entrar, pule tudo que for de termos nas Partes B e C.
+**#7 DOC-01a (termos de adesão)**
+
+**Antes de aplicar**, procure links de termo antigos que comecem com `http://` (a migration passa a aceitar só `https://`). No SQL Editor, rode:
+```sql
+select aprovado_id, link_termo from public.presenca_termos where link_termo !~* '^https://' and link_termo is not null;
+```
+- [ ] Rodei a consulta acima. Esperado: **nenhuma linha**. Se houver linhas: troque cada `http://` por `https://` (ou apague o link) **antes**; senão a migration só dá um aviso (NOTICE) e deixa a regra "não validada" para as linhas antigas. Depois de trocar, rode: `alter table public.presenca_termos validate constraint presenca_termos_link_http;`
+
+```powershell
+notepad "C:\Users\zdusa\OneDrive\Documentos\ZDU\01 - Vida\LIDA\Repos\site-lida\supabase\migrations\20261228000000_doc01_termos.sql"
+```
+```powershell
+notepad "C:\Users\zdusa\OneDrive\Documentos\ZDU\01 - Vida\LIDA\Repos\site-lida\supabase\auditoria\doc-01-confirmar.sql"
+```
+- [ ] Aplicada e confirmada. Esperado: 9 linhas `true`. Quem já estava com "assinado" na Presença vira "entregue" (sem mudar quem marcou nem quando).
+- [ ] **Muda o comportamento da PRES-01:** só Administrativo, presidente e admin passam a ver e marcar o termo (estado e link). Acadêmico, Marketing, Tecnologia e Parcerias **deixam de ver** a coluna Termo em `/presenca` e nos arquivos exportados (CSV e Excel). A presença em si não muda para ninguém. Avise a diretoria Acadêmica antes, para não acharem que o termo sumiu.
+- Reversão: `supabase\reversao\20261228000000_doc01_termos.sql` (some só o "dispensado" e o motivo; "entregue" volta como `assinado` + link).
+- Sem a migration, a tela `/termos-de-adesao` mostra erro de carregamento e a Presença segue como era.
 
 ### A.4 Como desfazer (reversão)
 
@@ -153,7 +167,7 @@ Cada migration tem um arquivo irmão em `supabase\reversao\` com o **mesmo nome*
 `#7 DOC-01a` → `#6 HIST-02` → `#5 TAR-07` → `#4 MAIL-03` → `#3 AUTO-02` → `#2 HIST-03` → `#1 MAIL-02`
 
 Regras de ouro:
-- Não desfaça a #1 sem desfazer a #4 e a #5 antes (elas usam a tabela de envios). Não desfaça a #2 sem desfazer a #6 antes.
+- Não desfaça a #1 sem desfazer a #4 e a #5 antes (elas usam a tabela de envios). Não desfaça a #2 sem desfazer a #6 e a #7 antes.
 - **Apaga dados**: a reversão da #1 apaga o registro de envios; a #2 apaga turmas, vínculos conta↔turma e acessos extras; a #3 apaga os registros de certificados; a #4 apaga as predefinições de e-mail. Arquivos em Storage (fotos, assinaturas, fundos) saem à mão no painel. Por isso o backup da A.1.
 - A #2 devolve as regras antigas de leitura aberta de aulas, materiais e perfis.
 - Exemplo (abrir a reversão do HIST-02):
@@ -172,7 +186,7 @@ npx supabase functions list
 ```
 - [ ] Anotei a data/versão atual das 3 funções (para saber voltar). Esperado: `send-email`, `manage-users` e `responder-contato` aparecem como ACTIVE.
 
-Publicar **depois** de todas as migrations (a nova `send-email` grava nas tabelas novas):
+Publicar **depois** de todas as migrations (as 7) (a nova `send-email` grava nas tabelas novas):
 ```powershell
 npx supabase functions deploy send-email
 ```
@@ -236,7 +250,7 @@ npx supabase functions deploy responder-contato
 ### A.8 Ordem de publicação (resumo para o dia)
 
 1. Backup (A.1).
-2. As 6 migrations, uma por vez, com confirmação (A.3).
+2. As 7 migrations, uma por vez, com confirmação (A.3).
 3. Abrir o PR `develop` → `main`. **Não faça o merge ainda.**
 4. Testar na **prévia** da Vercel (se existir), Parte B. 🔎 NÃO VERIFIQUEI se a Vercel gera prévia para esse PR. Na prévia, os testes de senha por e-mail e de envio **não** valem (os endereços da prévia não estão na lista do Supabase; e a função nova ainda não foi publicada).
 5. Publicar as 3 funções (A.5).
@@ -290,7 +304,8 @@ Legenda das telas: **Cabeçalho** = menu do site; **/membros** = Área de Membro
   - [ ] `/presenca` → aviso "Acesso restrito" ("só para quem tem cargo").
   - [ ] `/reunioes-internas` → aviso de acesso restrito (sem lista de reuniões).
   - [ ] `/turmas` → sem abas de gestão (aviso ou tela vazia, **nunca** a lista de contas).
-  - [ ] `/admin/tarefas`, `/admin/contatos`, `/admin/ecossistema`, `/termos-de-adesao` → voltam para `/membros` (ou, no caso dos termos, aviso de acesso).
+  - [ ] `/admin/tarefas`, `/admin/contatos`, `/admin/ecossistema` → voltam para `/membros`.
+  - [ ] `/termos-de-adesao` → aviso de acesso restrito, sem lista de nomes.
 
 ### B.3 Ex-membro (conta mantida, turma anterior)
 
@@ -307,7 +322,7 @@ Legenda das telas: **Cabeçalho** = menu do site; **/membros** = Área de Membro
   - Esperado: criar, editar e **desativar** um material de teste funciona.
   - [ ] **Apagar** o material de teste → **negado** (colaborador não apaga). Esperado: mensagem de erro/permissão.
 - [ ] `/quadro`: vê **só as tarefas atribuídas a ele**. Não vê o botão "Avisar por e-mail" no cartão.
-- [ ] `/presenca`: entra e **marca** presença (Acadêmico marca). Botão de certificado (medalha) aparece; assinatura e fundo (cadastro) **não**.
+- [ ] `/presenca`: entra e **marca** presença (Acadêmico marca). Botão de certificado (medalha) aparece; assinatura e fundo (cadastro) **não**. **Não aparece a coluna Termo** (nem no CSV/Excel exportado): o termo é só do Administrativo.
 - [ ] `/reunioes-internas`: vê as reuniões abertas; **sem** botão de criar/editar e **sem** reuniões restritas.
 - [ ] `/turmas`: vê a aba **Turmas** e **Ligar contas** (Acadêmico gerencia turmas), **sem** "Acessos extras" e sem o interruptor do filtro.
 - [ ] Negado: `/quadro/pessoas` ("Só admin e presidência dão e tiram cargos"), `/admin/tarefas`, `/admin/contatos`, `/admin/ecossistema` (voltam para `/membros`).
@@ -318,9 +333,9 @@ Faça uma conta por área e confira o que **aparece** no painel. A regra: cada d
 
 | Área | Abas do `/admin` que devem aparecer | Pode apagar de vez? | Presença/certificados | Turmas |
 |---|---|---|---|---|
-| **Marketing** | Publicações, Eventos | Sim, só nessas | Só **ver** presença; sem marcar, sem certificado | Aba Turmas e Ligar contas (todo diretor); acessos extras também |
-| **Acadêmico** | Calendário, Materiais, Reuniões | Sim, só nessas | Marca presença e emite certificado | Idem |
-| **Administrativo** | Membros (com Participantes) e Processo Seletivo | Sim, só nessas | Marca presença e emite certificado | Idem |
+| **Marketing** | Publicações, Eventos | Sim, só nessas | Só **ver** presença (sem coluna Termo); sem marcar, sem certificado | Aba Turmas e Ligar contas (todo diretor); acessos extras também |
+| **Acadêmico** | Calendário, Materiais, Reuniões | Sim, só nessas | Marca presença e emite certificado; **sem coluna Termo** | Idem |
+| **Administrativo** | Membros (com Participantes) e Processo Seletivo | Sim, só nessas | Marca presença e emite certificado; **vê e edita a coluna Termo** | Idem |
 | **Tecnologia** | **Nenhuma** (`/admin` volta para `/membros`) | — | Só **ver** presença | Idem (diretor) |
 | **Parcerias** | **Nenhuma** (`/admin` volta para `/membros`) | — | Só **ver** presença | Idem (diretor) |
 
@@ -374,7 +389,8 @@ Para cada diretor:
 **/presenca**
 - [ ] Escolher a turma e marcar 2 pessoas em uma aula. Esperado: marcação fica ao recarregar.
 - [ ] Exportar **CSV** e **Excel**. Esperado: os dois abrem com os mesmos dados.
-- [ ] Campo do link do termo (Drive): aceita só `https://`.
+- [ ] Como **Administrativo/presidente/admin**: aparece a coluna **Termo** com a caixa e o link do Drive; o link aceita só `https://` (um `http://` é recusado). Um termo marcado **dispensado** aparece com a caixa travada e a legenda "Dispensado: veja em Termos de adesão" (link para a tela de termos).
+- [ ] Como **Acadêmico** (conta de teste): **sem** a coluna Termo, no CSV e no Excel exportados também.
 - [ ] Texto explicando que a presença não é obrigatória em tudo aparece, sem tom de julgamento.
 
 **/turmas**
@@ -384,10 +400,14 @@ Para cada diretor:
 
 **/membros/historico** — pastas por semestre, contagens, busca (digite uma palavra sem acento e uma com). Esperado: 2026.1 vazia; 2026.2 com aulas e materiais.
 
-**/termos-de-adesao** (só se a DOC-01a entrou, ver A.3.7)
-- [ ] Administrativo, presidente e admin: abrem e mudam o estado (pendente / entregue / dispensado).
-- [ ] Marketing, Acadêmico, Tecnologia, Parcerias, colaborador sem Administrativo e membro: **negado**.
+**/termos-de-adesao** (atalho "Termos de adesão" nos cabeçalhos internos)
+- [ ] Administrativo, presidente e admin: abrem, escolhem a turma e mudam o estado (pendente / entregue / dispensado).
+- [ ] Marcar **entregue** com link do Drive `https://`. Esperado: salva e mostra a data. Link `http://` é recusado.
+- [ ] Marcar **dispensado**: exige motivo (3 a 300 letras). Esperado: sem motivo, recusa.
+- [ ] Voltar em `/presenca`: o dispensado aparece travado com a legenda, e desmarcar pela Presença **não** desfaz a dispensa.
+- [ ] Acadêmico, Marketing, Tecnologia, Parcerias, colaborador sem Administrativo e membro: **negado** (aviso, sem nomes).
 - [ ] O link guardado é do Drive privado; o site **não** guarda o PDF.
+- 🔎 NÃO VERIFIQUEI se a pasta do Drive é "restrita" (o site não consegue saber; a tela só avisa).
 
 **Certificados e /verificar**
 - [ ] Em `/presenca`: clicar no ícone de medalha de uma aula/oficina. Esperado: janela com atividade, pessoas (as com presença), horas, texto e **Pré-visualizar**.
@@ -477,7 +497,7 @@ Cada item: janela anônima ou login com o perfil indicado. **Esperado** vem ao l
 - [ ] `/membros` → vai para `/login`.
 - [ ] `/admin`, `/admin/tarefas`, `/admin/contatos`, `/admin/ecossistema` → vão para `/login?admin=true`.
 - [ ] `/quadro`, `/quadro/pessoas`, `/presenca`, `/turmas`, `/reunioes-internas`, `/reunioes-internas/QUALQUER-COISA`, `/membros/historico` → vão para `/login`.
-- [ ] `/termos-de-adesao` (se existir) → vai para `/login`.
+- [ ] `/termos-de-adesao` → vai para `/login`.
 - [ ] `/verificar/ABCD2345` → abre (é público de propósito), mostra "não encontrado".
 - [ ] Digitar uma rota que não existe (`/qualquer`) → página "não encontrada", sem erro técnico.
 
@@ -489,6 +509,7 @@ Cada item: janela anônima ou login com o perfil indicado. **Esperado** vem ao l
 **C.3 Diretor e colaborador**
 - [ ] Diretor de Marketing abre `/admin` e digita na barra a rota de outra área: o `/admin` é uma tela só com abas; ele **só vê as abas dele**. Tentar editar um evento é permitido; tentar mexer em Calendário/Participantes não aparece.
 - [ ] Colaborador tenta **apagar** conteúdo: negado.
+- [ ] Diretor de Marketing/Acadêmico abre `/termos-de-adesao`: aviso de acesso, sem lista.
 - [ ] Colaborador abre uma tarefa por link direto `/quadro?tarefa=ID` de **outra pessoa**: o cartão **não** abre ou mostra "sem acesso".
 - [ ] Diretor de uma área tenta conceder cargo em `/quadro/pessoas`: negado.
 
@@ -566,7 +587,7 @@ Cada item: janela anônima ou login com o perfil indicado. **Esperado** vem ao l
 
 ### D.6 Marcar como concluído
 
-- [ ] Atualizar o `BACKLOG.md`: SEG-04, TAR-04, TAR-07, MAIL-02, MAIL-03, HIST-02, HIST-03/04, AUTO-02 → "no ar em AAAA-MM-DD"; QA-01 → ☑.
+- [ ] Atualizar o `BACKLOG.md`: SEG-04, TAR-04, TAR-07, MAIL-02, MAIL-03, HIST-02, HIST-03/04, AUTO-02, DOC-01a → "no ar em AAAA-MM-DD"; QA-01 → ☑.
 - [ ] Apagar as contas de teste (B.0).
 - [ ] Anotar o novo backup no `REGISTRO-BACKUPS.md` (feito) e planejar o **backup semanal**.
 - [ ] Atualizar o `database_schema.md` (hoje defasado, não lista `materiais`, o Ecossistema nem as tabelas novas).
@@ -592,7 +613,7 @@ Atenção: depois de a Vercel voltar o site e **antes** de a função `send-emai
 
 ## ACHADOS (inconsistências e pontos de atenção — nada foi corrigido)
 
-1. **DOC-01a (termos de adesão) não está na `develop`.** A rota `/termos-de-adesao` e a migration `20261228000000_doc01_termos.sql` existem só na branch `claude/doc-termos-ce1659` (1 commit além da `develop`). Se não for juntada antes do PR, ela fica de fora e o item da lista de testes some. A migration também **muda** a visibilidade do termo (a PRES-01 hoje deixa qualquer cargo ver o termo; depois, só Administrativo, presidente e admin) e altera `pres-01-confirmar.sql`. O `git diff` dessa branch contra a `develop` mostra também edições em `emailModelos.ts` (-2 linhas) e centenas de linhas removidas em arquivos grandes; vale conferir o ponto de partida da branch antes de juntar.
+1. **DOC-01a já está na `develop`** (resolvido em 23/12): a rota `/termos-de-adesao`, a migration `20261228000000_doc01_termos.sql` e a confirmação `doc-01-confirmar.sql` entraram. Pontos a lembrar: a migration muda a visibilidade do termo (só Administrativo, presidente e admin) e avisa, sem abortar, se houver `link_termo` com `http://`; ver A.3 #7.
 2. **O BACKLOG só tem "aplicado" por memória.** Todas as migrations de SEG-02 a TAR-04 estão como aplicadas, mas nada garante isso senão rodar as confirmações da A.2. Em particular: a confirmação `site-08-confirmar.sql` tem uma só linha; `tar-02` não tem arquivo próprio (é coberto por `perm-02-confirmar.sql`); não há confirmação para a recuperação de senha (PERM-03 é configuração do painel, não migration).
 3. **Versão das funções no ar incerta.** O BACKLOG diz "PERM-05: funções publicadas em 22/12", mas o código que deixa a **presidente** passar em `requireAdmin` (e a trava "só admin remove admin") entra em commits posteriores ao merge do PERM-05 (`08c2e79`). Não dá para saber qual versão está no ar; por isso a A.5 manda republicar as 3.
 4. **Backup defasado.** O único backup registrado (23/12) foi "antes das mudanças do HIST-03", mas o BACKLOG diz que SEG-04 e TAR-04 foram aplicados em 23/12; a ordem entre o backup e esses dois SQLs não está registrada. A cópia no Drive consta como "a confirmar".
