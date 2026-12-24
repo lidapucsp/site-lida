@@ -56,5 +56,5 @@ select * from (
   union all
   select 10, 'link do termo: só http(s) (constraint no banco)',
     exists (select 1 from pg_constraint where conname = 'presenca_termos_link_http'
-            and conrelid = 'public.presenca_termos'::regclass and pg_get_constraintdef(oid) like '%https?%')
+            and conrelid = 'public.presenca_termos'::regclass and pg_get_constraintdef(oid) ~ 'https\??:')
 ) t order by ordem;
